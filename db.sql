@@ -42,7 +42,13 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
   updated_at TIMESTAMP NOT NULL DEFAULT now()
 );
 ALTER TABLE refresh_tokens 
-ADD COLUMN previous_token_id TEXT REFERENCES refresh_tokens(id);
+	ADD COLUMN previous_token_id TEXT REFERENCES refresh_tokens(id) ON DELETE CASCADE;
+
+ALTER TABLE refresh_tokens
+ADD COLUMN device_fingerprint TEXT,
+ADD COLUMN user_agent TEXT,
+ADD COLUMN ip_address TEXT,
+ADD COLUMN last_used_at TIMESTAMP;
 
 CREATE INDEX idx_refresh_tokens_user_id ON refresh_tokens(user_id);
 
@@ -86,7 +92,7 @@ CREATE INDEX idx_community_members_user_id ON community_members(user_id);
 -- Community settings
 CREATE TABLE IF NOT EXISTS community_settings (
   community_id TEXT PRIMARY KEY REFERENCES communities(id) ON DELETE CASCADE,
-  allow_chat BOOLEAN NOT NULL DEFAULT TRUE,
+  -- allow_chat BOOLEAN NOT NULL DEFAULT TRUE,
   allow_invites BOOLEAN NOT NULL DEFAULT TRUE
 );
 
