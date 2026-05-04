@@ -1,7 +1,7 @@
 use lapin::{ExchangeKind, options::ExchangeDeclareOptions, types::FieldTable};
 use reqwest::StatusCode;
+use tracing_subscriber::{filter::filter_fn, fmt, prelude::*};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use tracing_subscriber::{prelude::*, fmt, filter::filter_fn};
 
 mod app;
 mod community;
@@ -16,10 +16,10 @@ mod mqueue_service;
 mod posts;
 mod state;
 
-use error::CommunityError;
-use state::AppState;
-use sqlx::postgres::PgPoolOptions;
 use dotenv::dotenv;
+use error::CommunityError;
+use sqlx::postgres::PgPoolOptions;
+use state::AppState;
 use std::sync::Arc;
 
 use crate::app::app_router;
@@ -27,8 +27,6 @@ use aws_sdk_s3 as s3;
 
 #[tokio::main]
 async fn main() -> Result<(), axum::Error> {
-	
-	
     // tracing_subscriber::registry()
     //     .with(tracing_subscriber::fmt::layer())
     //     .init();
@@ -61,6 +59,18 @@ async fn main() -> Result<(), axum::Error> {
         .create_channel()
         .await
         .expect("Failed to create AMQP channel");
+    amqp_channel
+        .exchange_declare(
+            "app.events",
+            ExchangeKind::Topic,
+            ExchangeDeclareOptions {
+                durable: false,
+                ..Default::default()
+            },
+            FieldTable::default(),
+        )
+        .await
+        .expect("Failed to declare exchange");
 
     let config = aws_config::from_env()
         .endpoint_url(&app_config.r2_url)
@@ -86,19 +96,19 @@ async fn main() -> Result<(), axum::Error> {
 
     let app = app_router(app_state.clone());
 
-    app_state
-        .amqp
-        .exchange_declare(
-            "app.events",
-            ExchangeKind::Topic,
-            ExchangeDeclareOptions {
-                durable: true,
-                ..Default::default()
-            },
-            FieldTable::default(),
-        )
-        .await
-        .expect("Failed to declare exchange");
+    // app_state
+    //     .amqp
+    //     .exchange_declare(
+    //         "app.events",
+    //         ExchangeKind::Topic,
+    //         ExchangeDeclareOptions {
+    //             durable: true,
+    //             ..Default::default()
+    //         },
+    //         FieldTable::default(),
+    //     )
+    //     .await
+    //     .expect("Failed to declare exchange");
 
     // tokio::spawn(mqueue_service::start_consumer(app_state.clone()));
     // spawn subscription consumer

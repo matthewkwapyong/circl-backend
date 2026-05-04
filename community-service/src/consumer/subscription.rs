@@ -184,7 +184,7 @@ async fn handle_subscription_activated(
         );
         CommunityError::Internal
     })?;
-
+    
     tracing::info!(
         user_id = %user_id,
         community_id = %community_id,

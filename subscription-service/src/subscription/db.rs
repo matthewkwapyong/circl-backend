@@ -1,7 +1,10 @@
+// use crate::plans::model::{SubscriptionPlan};
+use crate::subscription::model::{Subscription,SubscriptionPlan};
 use crate::{
     error::SubscriptionError,
-    subscription::SubscriptionPlan,
 };
+use sqlx;
+use sqlx::PgPool;
 
 pub async fn get_community_plan(
     pool: &PgPool,

@@ -1,3 +1,5 @@
+use serde::{Serialize,Deserialize};
+use chrono::NaiveDateTime;
 
 #[derive(Debug, Clone, sqlx::FromRow, Serialize, Deserialize)]
 pub struct Subscription {

@@ -153,8 +153,9 @@ pub async fn get_community(
         }
     }
     if community.is_paid {
-        let member_access =
-            db::verify_member_paid_access(&state.db, &community.id, &claims.sub).await?;
+        let member_access = db::get_member(&state.db, &community.id, &claims.sub).await?;
+        // let member_access =
+        //     db::verify_member_paid_access(&state.db, &community.id, &claims.sub).await?;
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
