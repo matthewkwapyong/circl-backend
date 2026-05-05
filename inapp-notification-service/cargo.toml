@@ -41,3 +41,5 @@ aws-config = { workspace = true }
 shared = { path = "../shared" }
 bigdecimal = { workspace = true }
 tokio-stream = { workspace = true }
+dashmap = { workspace = true }
+futures-util  = { workspace = true }
