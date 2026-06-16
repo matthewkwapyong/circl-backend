@@ -43,3 +43,5 @@ bigdecimal = { workspace = true }
 tokio-stream = { workspace = true }
 dashmap = { workspace = true }
 futures-util  = { workspace = true }
+redis  = { workspace = true }
+

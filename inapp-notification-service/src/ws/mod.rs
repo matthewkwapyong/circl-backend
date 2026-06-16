@@ -1,25 +1,24 @@
 pub mod connection;
 
-use futures_util::{StreamExt,SinkExt};
 use crate::error::InappError;
+use crate::jwt::Claims;
 use crate::state::AppState;
 use axum::{
     extract::{
-        State,
-        WebSocketUpgrade,
+        Extension, Query, State, WebSocketUpgrade,
         ws::{Message, WebSocket},
-        Query,
-        Extension,
     },
     response::{IntoResponse, Json},
 };
+use futures_util::{SinkExt, StreamExt};
+use redis::AsyncCommands;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::mpsc;
-use serde::{Deserialize, Serialize};
+use tracing_subscriber::fmt::format;
 use uuid::Uuid;
-use crate::jwt::Claims;
 
-#[derive(Deserialize,Debug)]
+#[derive(Deserialize, Debug)]
 pub struct WsQuery {
     pub token: String,
 }
@@ -34,16 +33,24 @@ pub async fn ws_token_handler(
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<WsTokenResponse>, InappError> {
     let ws_token = cuid::cuid2();
-    
-    state.connections.ws_tokens.insert(ws_token.clone(), claims.sub.clone());
-    
-    // Optional: remove the token after 30 seconds if not used
-    let state_clone = state.clone();
-    let token_clone = ws_token.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
-        state_clone.connections.ws_tokens.remove(&token_clone);
-    });
+    let mut redis = state.redis.clone();
+    let _: () = redis
+        .set_ex(ws_token.clone(), claims.sub, 30)
+        .await
+        .unwrap();
+
+    // state
+    //     .connections
+    //     .ws_tokens
+    //     .insert(ws_token.clone(), claims.sub.clone());
+
+    // // Optional: remove the token after 30 seconds if not used
+    // let state_clone = state.clone();
+    // let token_clone = ws_token.clone();
+    // tokio::spawn(async move {
+    //     tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
+    //     state_clone.connections.ws_tokens.remove(&token_clone);
+    // });
 
     Ok(Json(WsTokenResponse { ws_token }))
 }
@@ -53,24 +60,26 @@ pub async fn ws_handler(
     Query(query): Query<WsQuery>,
     ws: WebSocketUpgrade,
 ) -> Result<impl IntoResponse, InappError> {
-println!("\n\n\n\n\n\n\n\n\n\n\n\n\n query {:?}",query);
-    // Retrieve user_id from the short-lived token
-    let (_, user_id) = state
-        .connections
-        .ws_tokens
-        .remove(&query.token)
-        .ok_or(InappError::Unauthorized)?;
+    let mut redis = state.redis.clone();
+    let user = redis
+        .get::<String, String>(query.token)
+        .await
+        .map_err(|err| {
+            tracing::error!(e =%err, "reddis err");
+            InappError::Internal
+        })?;
 
-    Ok(ws.on_upgrade(move |socket| {
-        handle_socket(socket, state, user_id)
-    }))
+    // // Retrieve user_id from the short-lived token
+    // let (_, user_id) = state
+    //     .connections
+    //     .ws_tokens
+    //     .remove(&query.token)
+    //     .ok_or(InappError::Unauthorized)?;
+
+    Ok(ws.on_upgrade(move |socket| handle_socket(socket, state, user)))
 }
 
-async fn handle_socket(
-    socket: WebSocket,
-    state: Arc<AppState>,
-    user_id: String,
-) {
+async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user_id: String) {
     let (mut sink, mut stream) = socket.split();
 
     // create channel for sending messages to this client

@@ -46,6 +46,7 @@ pub async fn list_notifications(
     Extension(claims): Extension<Claims>,
     Query(query): Query<PaginationQuery>,
 ) -> Result<Json<PaginatedNotifications>, InappError> {
+    
     let limit = query.limit.unwrap_or(20).min(100);
     let fetch_limit = limit + 1;
 

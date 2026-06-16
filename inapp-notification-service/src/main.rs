@@ -74,10 +74,23 @@ async fn main() -> Result<(), axum::Error> {
         .region("auto") // Required by SDK but not used by R2
         .load()
         .await;
+    let client =
+        redis::Client::open("redis://127.0.0.1:6379").expect("Failed to open redis client");
+    let mut con = client.get_connection().map_err(|er| {
+        println!("\n\n\n\n\n\n\n {}", er);
+    });
+
+    let connection_manager = redis::aio::ConnectionManager::new(client)
+        .await
+        .map_err(|er| {
+            println!("\n\n\n\n\n\n\n {}", er);
+        })
+        .expect("Failed create redis connection manager");
 
     let app_state = Arc::new(AppState {
         db: pool,
         config: app_config,
+        redis: connection_manager,
         amqp: amqp_channel,
         connections: ws::connection::Connections::new(),
     });
