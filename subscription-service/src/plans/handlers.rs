@@ -8,6 +8,7 @@ use axum::{
     extract::{Path, State},
     response::IntoResponse,
 };
+use bigdecimal::ToPrimitive;
 use std::sync::Arc;
 async fn get_owner(
     client: &reqwest::Client,
@@ -69,15 +70,24 @@ pub async fn create_plan(
     if create_plan.interval != "monthly" && create_plan.interval != "yearly" {
         return Err(SubscriptionError::InvalidValue);
     }
-    // let plan_name = format!("{} - {}", plan.name, plan.interval);
-
+    // // let plan_name = format!("{} - {}", plan.name, plan.interval);
+    // println!("\n\n\n\n\n\n\n\n {:?}",create_plan);
+    // println!("\n\n\n\n\n\n\n\n {:?}",create_plan.price.clone() * 100);
+    // let float_val: f64 = create_plan.eprice.clone().to_f64().unwrap_or_default();
+    // let int_val: i64 = create_plan.price.clone().to_i64().unwrap_or_default();
+    // println!("\n\n\n\n\n\n\n\n {:?}",float_val);
+    // println!("\n\n\n\n\n\n\n\n {:?}",int_val);
+    let amount: bigdecimal::BigDecimal = create_plan.price * 100;
+    
     let plan = serde_json::json!({
         "name":format!("{} - {}", create_plan.name, create_plan.interval),
         "description": format!("Subscription plan for {} - {}", create_plan.name, create_plan.interval),
-        "amount": (create_plan.price * 100),
+        "amount": amount.to_i64().unwrap_or_default(),
         "interval": create_plan.interval,
         "currency": "NGN"
     });
+    println!("\n\n\n\n\n\n\n\n {:?}",plan.to_string());
+    
     let client = reqwest::Client::new();
     let response = client
         .post(format!("{}/plan", state.config.paystack_url))

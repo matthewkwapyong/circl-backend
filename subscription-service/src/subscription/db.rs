@@ -35,7 +35,7 @@ pub async fn check_if_user_is_subscribed(
     let get_plan = sqlx::query_as!(
         Subscription,
         r#"
-        	SELECT * FROM subscription.subscriptions WHERE community_id = $1 AND user_id = $2 AND plan_id = $3 AND status = 'active'
+        	SELECT * FROM subscription.subscriptions WHERE community_id = $1 AND user_id = $2 AND plan_id = $3
         "#,
         community_id,
         user_id,

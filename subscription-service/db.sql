@@ -61,10 +61,10 @@ CREATE INDEX idx_subscriptions_paystack_code
         updated_at TIMESTAMP NOT NULL DEFAULT now(),
         PRIMARY KEY (user_id, community_id)
     );
-    
-    CREATE INDEX idx_member_access_user_id 
+
+    CREATE INDEX idx_member_access_user_id
         ON subscription.member_access(user_id);
-        
+
         CREATE TABLE subscription.invoices (
             id TEXT PRIMARY KEY,
             subscription_id TEXT NOT NULL REFERENCES subscription.subscriptions(id),
@@ -73,11 +73,12 @@ CREATE INDEX idx_subscriptions_paystack_code
             status TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'paid', 'failed')),
             paystack_reference TEXT UNIQUE,
+            access_code TEXT NOT NULL
             paid_at TIMESTAMP,
             created_at TIMESTAMP NOT NULL DEFAULT now()
         );
-        
-        CREATE INDEX idx_invoices_subscription_id 
+
+        CREATE INDEX idx_invoices_subscription_id
             ON subscription.invoices(subscription_id);
 
         CREATE TABLE subscription.processed_webhook_events (

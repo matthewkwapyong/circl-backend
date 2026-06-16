@@ -98,6 +98,7 @@ pub struct InternalCommunityDto {
     pub id: String,
     pub name: String,
     pub slug: String,
+    pub owner_id: String,
 }
 pub async fn get_community(
     http: &reqwest::Client,

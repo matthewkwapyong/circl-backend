@@ -1,5 +1,6 @@
 mod app;
 mod config;
+mod consumer;
 mod error;
 mod jwt;
 mod middleware;
@@ -10,6 +11,9 @@ mod shared;
 mod state;
 mod subscription;
 mod webhook;
+mod bg_task;
+
+// use shared::;
 
 use tracing_subscriber::{filter::filter_fn, fmt, prelude::*};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -58,6 +62,32 @@ async fn main() -> Result<(), axum::Error> {
         db: pool,
         config: app_config,
         amqp: amqp_channel,
+    });
+    
+    let cleanup_state = Arc::clone(&app_state);
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(
+            tokio::time::Duration::from_secs(60 * 60) // every hour
+        );
+        loop {
+            interval.tick().await;
+            if let Err(e) = bg_task::start_cleanup_job(&cleanup_state).await {
+                tracing::error!(
+                    error = %e,
+                    "Failed to clean up expired member access"
+                );
+            }
+        }
+    });
+
+    let consumer_state = Arc::clone(&app_state);
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = consumer::community::start(Arc::clone(&consumer_state)).await {
+                tracing::error!(error = %e, "Inapp consumer crashed, restarting...");
+                tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+            }
+        }
     });
 
     let app = app_router(app_state);

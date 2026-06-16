@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize,Debug)]
 pub struct CreatePlanDto {
     pub owner_id: String,
     pub community_id: String,

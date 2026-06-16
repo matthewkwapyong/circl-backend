@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    routing::{delete, get, patch, post, put},
+    routing::{post},
 };
 
 use super::handlers;

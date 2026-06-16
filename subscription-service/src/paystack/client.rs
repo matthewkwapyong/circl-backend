@@ -6,7 +6,7 @@ pub struct PaystackClient;
 
 impl PaystackClient {
     pub async fn initialize_subscription_payment(
-        client: reqwest::Client,
+        client: &reqwest::Client,
         api_key: String,
         body: InitializeTransactionDto,
     ) -> Result<TransactionResponse, SubscriptionError> {

@@ -38,6 +38,7 @@ url = { workspace = true }
 image = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 aws-config = { workspace = true }
+tokio-stream = { workspace = true }
 shared = { path = "../shared" }
 bigdecimal = { version = "0.4", features = ["serde"] }
 hmac = "0.12"

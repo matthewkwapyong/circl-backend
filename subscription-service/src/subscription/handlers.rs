@@ -50,7 +50,14 @@ pub async fn initiate_subscription(
     Extension(claims): Extension<Claims>,
     Json(body): Json<IntitiateTransaction>,
 ) -> Result<Json<TransactionResponseData>, SubscriptionError> {
+    println!("initiate subscription,{}",claims.sub);
     let IntitiateTransaction { community_id } = body;
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| SubscriptionError::Internal)?;
+    let client = reqwest::Client::new();
 
     let customer = sqlx::query_as!(
         PaystackCustomerData,
@@ -67,7 +74,6 @@ pub async fn initiate_subscription(
     let customer = if let Some(customer) = customer {
         customer
     } else {
-        let client = reqwest::Client::new();
         let customer = paystack::client::PaystackClient::create_paystack_customer(
             client,
             &state.config.paystack_secret_key,
@@ -81,7 +87,7 @@ pub async fn initiate_subscription(
             SubscriptionError::Internal
         })?;
         let customer = sqlx::query_as!(PaystackCustomerData,"INSERT INTO subscription.customers (user_id, paystack_customer_id, paystack_customer_code) VALUES ($1, $2, $3) RETURNING *", &claims.sub, &format!("{}",	customer.data.id), customer.data.customer_code)
-            .fetch_one(&state.db)
+            .fetch_one(&mut *tx)
             .await
             .map_err(|err| {
                 tracing::error!(error=%err,"Failed to save customer");
@@ -100,11 +106,61 @@ pub async fn initiate_subscription(
     }
     let check_subscription =
         db::check_if_user_is_subscribed(&state.db, &community_id, &claims.sub, &plan.id).await?;
-
-    if check_subscription.is_some() {
-        return Err(SubscriptionError::Forbidden);
-    }
     let client = reqwest::Client::new();
+
+    if let Some(sub) = check_subscription {
+        if sub.status == "active" {
+            return Err(SubscriptionError::Forbidden);
+        } else if sub.status == "pending" {
+            let user = subscription_shared::get_user_auth_service(
+                &client,
+                &state.config.auth_service_url,
+                &state.config.internal_secret,
+                &claims.sub,
+            )
+            .await?;
+
+            let body = subscription_shared::dto::InitializeTransactionDto {
+                email: user.email.clone(),
+                amount: plan.amount.clone() * 100,
+                plan: plan.paystack_plan_code.clone(),
+                metadata: subscription_shared::dto::TransactionMetadata {
+                    user_id: claims.sub.clone(),
+                    community_id: community_id.clone(),
+                    interval: plan.interval.clone(),
+                },
+            };
+            let transaction = paystack::client::PaystackClient::initialize_subscription_payment(
+                &client,
+                state.config.paystack_secret_key.clone(),
+                body,
+            )
+            .await?;
+            if !transaction.status {
+                return Err(SubscriptionError::Internal);
+            }
+            // update invoice with new reference
+            sqlx::query!(
+                "UPDATE subscription.invoices
+                 SET paystack_reference = $1
+                 WHERE subscription_id = $2
+                 AND status = 'pending'",
+                transaction.data.reference,
+                sub.id,
+            )
+            .execute(&state.db)
+            .await
+            .map_err(|err| {
+                tracing::error!(error=%err,"Failed to save customer subscription");
+                SubscriptionError::Internal
+            })?;
+            return Ok(Json(transaction.data));
+        }
+    };
+
+    // if check_subscription.is_some() {
+    //     return Err(SubscriptionError::Forbidden);
+    // }
     let user = subscription_shared::get_user_auth_service(
         &client,
         &state.config.auth_service_url,
@@ -124,7 +180,7 @@ pub async fn initiate_subscription(
         },
     };
     let transaction = paystack::client::PaystackClient::initialize_subscription_payment(
-        client,
+        &client,
         state.config.paystack_secret_key.clone(),
         body,
     )
@@ -132,8 +188,9 @@ pub async fn initiate_subscription(
     if !transaction.status {
         return Err(SubscriptionError::Internal);
     }
+    let now = chrono::Utc::now().naive_utc();
 
-    sqlx::query!(
+    let sub = sqlx::query!(
         "
     	INSERT INTO subscription.subscriptions (id,user_id,community_id,plan_id,interval,status,paystack_customer_code)
     	VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -147,11 +204,27 @@ pub async fn initiate_subscription(
         "pending",
         &customer.paystack_customer_code,
     )
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await.map_err(|err| {
         tracing::error!(error=%err,"Failed to save customer subscription");
         SubscriptionError::Internal
     })?;
+
+    sqlx::query!(
+        r#"
+        INSERT INTO subscription.invoices (id, subscription_id, amount, status, paystack_reference, paid_at)
+        VALUES ($1, $2, $3, 'pending', $4, $5)
+        "#,
+        cuid::cuid2(),
+        sub.id,
+        plan.amount,
+        transaction.data.reference,
+        now
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|_| SubscriptionError::Internal)?;
+
     Ok(Json(transaction.data))
 }
 
@@ -240,7 +313,7 @@ pub async fn check_member_access(
     let has_access = match record {
         None => false,
         Some(row) => {
-            if !row.has_access{
+            if !row.has_access {
                 false
             } else {
                 match row.expires_at {
@@ -348,8 +421,8 @@ pub async fn cancel_subscription(
         id: sub.community_id.clone(),
         name: "".to_string(),
         slug: "".to_string(),
+        owner_id: "".to_string(),
     });
-    
 
     let event = shared::events::AppEvent::SubscriptionCancelled {
         event_id: cuid::cuid2(),
@@ -382,5 +455,3 @@ pub async fn cancel_subscription(
 
     Ok(Json(updated_sub))
 }
-
-
