@@ -1,4 +1,3 @@
-
 use lapin::{
     options::{
         BasicAckOptions, BasicConsumeOptions, BasicNackOptions, QueueBindOptions,
@@ -8,10 +7,10 @@ use lapin::{
 };
 use shared::events::AppEvent;
 
+use crate::error::CommunityError;
+use crate::state::AppState;
 use std::sync::Arc;
 use tokio_stream::StreamExt;
-use crate::state::AppState;
-use crate::error::CommunityError;
 
 pub async fn start(state: Arc<AppState>) -> Result<(), CommunityError> {
     let channel = &state.amqp;
@@ -118,7 +117,6 @@ pub async fn start(state: Arc<AppState>) -> Result<(), CommunityError> {
     Ok(())
 }
 
-
 async fn process_subscription_message(
     state: &Arc<AppState>,
     data: &[u8],
@@ -136,13 +134,27 @@ async fn process_subscription_message(
         } => {
             handle_subscription_activated(state, &user_id, &community_id).await?;
         }
+        AppEvent::SubscriptionExpired {
+            user_id,
+            community_id,
+            ..
+        } => {
+            // remove from community.members
+            sqlx::query!(
+                "DELETE FROM community.members
+                 WHERE user_id = $1 AND community_id = $2",
+                user_id,
+                community_id,
+            )
+            .execute(&state.db)
+            .await
+            .map_err(|_| CommunityError::Internal)?;
+        }
         AppEvent::SubscriptionCancelled { .. } => {
-            // do nothing — member keeps access until period end
-            // background job handles expiry
+      
         }
         AppEvent::SubscriptionPaymentFailed { .. } => {
-            // do nothing — Paystack retries
-            // if eventually cancelled → SubscriptionCancelled fires
+            
         }
         _ => {
             // unknown event type — ACK and skip
@@ -151,7 +163,6 @@ async fn process_subscription_message(
 
     Ok(())
 }
-
 
 async fn handle_subscription_activated(
     state: &Arc<AppState>,
@@ -184,7 +195,7 @@ async fn handle_subscription_activated(
         );
         CommunityError::Internal
     })?;
-    
+
     tracing::info!(
         user_id = %user_id,
         community_id = %community_id,

@@ -1,7 +1,7 @@
+use crate::dto;
 use crate::posts::dto::{self as post_dto, LikeAction};
-use crate::posts::model::{self, Comment, Post, PostMedia};
-use crate::{error::CommunityError, dto::pagination};
-use crate::{dto, state};
+use crate::posts::model::{self, Post, PostMedia};
+use crate::{dto::pagination, error::CommunityError};
 use chrono::NaiveDateTime;
 use cuid::cuid2;
 use sqlx::types::Json;
@@ -524,7 +524,7 @@ pub async fn get_reply_comments(
         .map_err(|e| {
             tracing::error!(
                 error = %e,
-                "Failed to fetch comments"
+                "Failed to fetch reply comments"
             );
             CommunityError::Internal
         })
@@ -552,7 +552,7 @@ pub async fn get_reply_comments(
         .map_err(|e| {
             tracing::error!(
                 error = %e,
-                "Failed to fetch comments"
+                "Failed to fetch reply comments"
             );
             CommunityError::Internal
         })
@@ -564,11 +564,13 @@ pub async fn get_comment(
     post_id: &str,
     comment_id: &str,
 ) -> Result<Option<model::Comment>, CommunityError> {
+	println!("{:?},{:?}",post_id,comment_id);
     let comment = sqlx::query_as!(
         model::Comment,
         r#"SELECT c.*,
       		(FALSE) AS is_liked,
       		jsonb_build_object(
+        		'id', u.id,
               'username', u.username
             ) as "author!: Option<Json<dto::user::User>>"
       		FROM community.comments c
@@ -582,7 +584,7 @@ pub async fn get_comment(
     .map_err(|e| {
         tracing::error!(
             error = %e,
-            "Failed to fetch comments"
+            "Failed to fetch commentsa"
         );
         CommunityError::Internal
     });

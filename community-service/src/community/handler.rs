@@ -86,8 +86,8 @@ pub async fn create_commmunity(
             return Err(CommunityError::InvalidInput("".to_string()));
         };
         let plan = dto::SubscriptionCreatePlanDto {
-            owner_id: user.id,
-            community_id: community_id,
+            owner_id: user.id.clone(),
+            community_id: community_id.clone(),
             name: form.name.clone(),
             description: String::new(),
             price: subscription_option.price,
@@ -128,6 +128,33 @@ pub async fn create_commmunity(
         );
         CommunityError::Internal
     })?;
+    let event = AppEvent::CommunityCreated {
+        event_id: cuid2(),
+        community_id: community_id.clone(),
+        owner_id: user.id,
+        is_paid: form.is_paid,
+    };
+    state
+        .amqp
+        .basic_publish(
+            "app.events",        // exchange
+            "community.created", // routing key
+            lapin::options::BasicPublishOptions::default(),
+            serde_json::to_vec(&event)
+                .map_err(|_| CommunityError::Internal)?
+                .as_ref(),
+            lapin::BasicProperties::default()
+                .with_content_type("application/json".into())
+                .with_delivery_mode(2), // persistent
+        )
+        .await
+        .map_err(|err| {
+            tracing::error!(
+                error = %err,
+                "Failed to publish community created event"
+            );
+            CommunityError::Internal
+        })?;
 
     let res = serde_json::json!({
         "created":true,
@@ -157,7 +184,24 @@ pub async fn get_community(
         // let member_access =
         //     db::verify_member_paid_access(&state.db, &community.id, &claims.sub).await?;
         if member_access.is_none() {
-            return Err(CommunityError::SubscriptionRequired);
+            let mut community_dto = dto::Community {
+                id: community.id,
+                name: community.name,
+                slug: community.slug,
+                description: community.description,
+                avatar_url: community.avatar_url,
+                banner_url: community.banner_url,
+                is_private: community.is_private,
+                is_paid: community.is_paid,
+                member_count: 0,
+                created_at: community.created_at,
+                is_member: false,
+                pending_approval: false,
+                role: None,
+                settings: None ,
+            };
+            return Ok((StatusCode::OK, Json(community_dto)))
+            // return Err(CommunityError::SubscriptionRequired);
         }
     }
     let mut community_dto = dto::Community {
@@ -204,8 +248,8 @@ pub async fn update_community(
     Path(id): Path<String>,
     body: UpdateCommunity,
 ) -> Result<impl IntoResponse, CommunityError> {
-	let community = db::get_community_with_settings(&state.db, &id).await?;
-	let Some(community) = community else {
+    let community = db::get_community_with_settings(&state.db, &id).await?;
+    let Some(community) = community else {
         return Err(CommunityError::NotFound);
     };
     let member = db::get_member(&state.db, &community.id, &claims.sub.clone()).await?;
@@ -329,7 +373,7 @@ pub async fn delete_community(
     Extension(claims): Extension<Claims>,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, CommunityError> {
-	let community = db::get_community_with_settings(&state.db, &id).await?;
+    let community = db::get_community_with_settings(&state.db, &id).await?;
 
     let Some(community) = community else {
         return Err(CommunityError::NotFound);
@@ -504,7 +548,7 @@ pub async fn join_community(
             CommunityError::Internal
         })?;
         return Ok(StatusCode::ACCEPTED);
-        
+
         // db::add_member(&mut tx, &community_id, &claims.sub, "member", "pending").await?;
     }
 
@@ -525,7 +569,7 @@ pub async fn leave_community(
     Extension(claims): Extension<Claims>,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, CommunityError> {
-	let community = db::get_community_with_settings(&state.db, &id).await?;
+    let community = db::get_community_with_settings(&state.db, &id).await?;
 
     let Some(community) = community else {
         return Err(CommunityError::NotFound);
@@ -923,7 +967,7 @@ pub async fn verify_community(
         return Err(CommunityError::Forbidden);
     }
 
-   	let community = db::get_community_with_settings(&state.db, &community_id).await?;
+    let community = db::get_community_with_settings(&state.db, &community_id).await?;
     let Some(community) = community else {
         return Err(CommunityError::NotFound);
     };
@@ -932,6 +976,7 @@ pub async fn verify_community(
         "id": community.id,
         "name": community.name,
         "slug": community.slug,
+        "owner_id": community.owner_id,
     })))
 }
 
@@ -949,7 +994,7 @@ pub async fn verify_community_owner(
         return Err(CommunityError::Forbidden);
     }
 
-   	let community = db::get_community_with_settings(&state.db, &community_id).await?;
+    let community = db::get_community_with_settings(&state.db, &community_id).await?;
 
     if community.is_none() {
         return Err(CommunityError::NotFound);

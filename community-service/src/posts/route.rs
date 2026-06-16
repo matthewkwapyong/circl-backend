@@ -4,7 +4,7 @@ use super::handler;
 use axum::{
     Router,
     extract::DefaultBodyLimit,
-    routing::{delete, get, patch, post, put},
+    routing::{delete, get, patch, post},
 };
 
 use std::sync::Arc;

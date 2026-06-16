@@ -176,7 +176,7 @@ pub async fn get_member(
     user_id: &str,
 ) -> Result<Option<Member>, CommunityError> {
     sqlx::query_as::<_, Member>(
-        "SELECT * FROM community.members m
+        "SELECT * FROM community.members m 
         LEFT JOIN community.users u on m.user_id = u.id
          WHERE m.community_id = $1 AND m.user_id = $2",
     )
@@ -318,27 +318,39 @@ pub async fn update_member_role(
 //     expires_at TIMESTAMP,
 //     PRIMARY KEY (user_id, community_id)
 // );
-pub async fn verify_member_paid_access(
-    pool: &PgPool,
-    community_id: &str,
-    user_id: &str,
-) -> Result<Option<model::MemberAccess>, CommunityError> {
-    let member_access = sqlx::query_as!(
-        model::MemberAccess,
-        "
-		SELECT * FROM community.member_access
-		WHERE community_id = $1 AND user_id = $2 AND has_access = TRUE",
-        community_id,
-        user_id
-    )
-    .fetch_optional(pool)
-    .await
-    .map_err(|err| {
-        tracing::error!(error=%err,"Failed to get memeber access");
-        CommunityError::Internal
-    })?;
-    Ok(member_access)
-}
+// pub async fn verify_member_paid_access(
+//     pool: &PgPool,
+//     community_id: &str,
+//     user_id: &str,
+// ) -> Result<Option<model::MemberAccess>, CommunityError> {
+// 	let access = sqlx::query!(
+//         "SELECT * FROM community.members m
+//          WHERE m.community_id = $1 AND m.user_id = $2",
+//          community_id,user_id
+//     )
+//     .fetch_optional(pool)
+//     .await
+//     .map_err(|e| {
+//         tracing::error!(error = %e, "Failed to fetch member");
+//         CommunityError::Internal
+//     })?;
+	
+//     let member_access = sqlx::query_as!(
+//         model::MemberAccess,
+//         "
+// 		SELECT * FROM community.member_access
+// 		WHERE community_id = $1 AND user_id = $2 AND has_access = TRUE",
+//         community_id,
+//         user_id
+//     )
+//     .fetch_optional(pool)
+//     .await
+//     .map_err(|err| {
+//         tracing::error!(error=%err,"Failed to get memeber access");
+//         CommunityError::Internal
+//     })?;
+//     Ok(access)
+// }
 // pub async fn cache_user(
 //     pool: &PgPool,
 //     user_id: &str,
@@ -371,6 +383,21 @@ pub async fn verify_member_paid_access(
 //     }
 // }
 
+
+pub async fn get_user(pool: &PgPool, user_id: &str) -> Result<Option<model::User>, CommunityError> {
+    let user = sqlx::query_as!(
+        model::User,
+        "SELECT * FROM community.users where id = $1",
+        user_id
+    )
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to decrement member_count");
+        CommunityError::Internal
+    })?;
+    Ok(user)
+}
 pub async fn upsert_paid_member(
     pool: &PgPool,
     community_id: &str,
@@ -438,21 +465,6 @@ pub async fn remove_member(
 
     tx.commit().await.map_err(|_| CommunityError::Internal)?;
     Ok(())
-}
-
-pub async fn get_user(pool: &PgPool, user_id: &str) -> Result<Option<model::User>, CommunityError> {
-    let user = sqlx::query_as!(
-        model::User,
-        "SELECT * FROM community.users where id = $1",
-        user_id
-    )
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| {
-        tracing::error!(error = %e, "Failed to decrement member_count");
-        CommunityError::Internal
-    })?;
-    Ok(user)
 }
 
 pub async fn get_community_images(

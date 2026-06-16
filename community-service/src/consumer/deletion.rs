@@ -169,6 +169,7 @@ async fn handle_community_deletion(
         tracing::error!(error = %e, "Failed to fetch media urls");
         CommunityError::Internal
     })?;
+    
 
     // 2. hard delete community (cascades everything)
     sqlx::query!(

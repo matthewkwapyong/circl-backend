@@ -142,7 +142,7 @@ CREATE TABLE community.users (
 );
 
 -- simple table, subscription-service writes to it via events
-CREATE TABLE community.member_access (
+CREATE TABLE community.. (
     user_id TEXT NOT NULL,
     community_id TEXT NOT NULL,
     has_access BOOLEAN NOT NULL DEFAULT FALSE,

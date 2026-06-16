@@ -1,19 +1,18 @@
+use crate::community_shared;
 use crate::dto::pagination::PaginatedResponse;
 use crate::dto::user::User;
 use crate::posts::dto::{Comment, LikeAction};
-use crate::community_shared;
-use crate::posts::util::{get_batch_users};
+use crate::posts::util::get_batch_users;
 use crate::posts::{db, model};
 use crate::{
     CommunityError, community,
+    community_shared::image::upload_image,
     dto::pagination,
     jwt::Claims,
     posts::{
         dto::{self, CreatePost, PostMedia},
-        util::{delete_file},
-        
+        util::delete_file,
     },
-    community_shared::image::upload_image,
     state::AppState,
 };
 use axum::Json;
@@ -42,7 +41,9 @@ pub async fn create_post(
     }
     if community.is_paid {
         // let client = reqwest::Client::new();
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community_id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
+
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -144,8 +145,8 @@ pub async fn create_post(
 
         let mut img_urls: Vec<String> = vec![];
         for image in &post.images {
-        	let img_id = cuid2();
-            match upload_image(&image.bytes, client,&img_id).await {
+            let img_id = cuid2();
+            match upload_image(&image.bytes, client, &img_id).await {
                 Ok(url) => img_urls.push(url),
                 Err(e) => {
                     for img in &img_urls {
@@ -264,11 +265,10 @@ pub async fn update_post(
             let client_clone = client.clone();
             let image_data = image.clone();
 
-            let handle =
-                tokio::spawn(async move { 
-                	 let img_id = cuid2();
-                	upload_image(&image_data.bytes, &client_clone,&img_id).await 
-                });
+            let handle = tokio::spawn(async move {
+                let img_id = cuid2();
+                upload_image(&image_data.bytes, &client_clone, &img_id).await
+            });
             handles.push(handle);
         }
         for handle in handles {
@@ -474,14 +474,16 @@ pub async fn get_posts(
     let Some(community) = community else {
         return Err(CommunityError::NotFound);
     };
-    if community.is_private{
+    if community.is_private {
         let user = community::db::get_member(&state.db, &community_id, &claims.sub).await?;
         if user.is_none() {
             return Err(CommunityError::UserIsNotMember);
         }
     }
     if community.is_paid {
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community_id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
+
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -553,7 +555,9 @@ pub async fn get_single_post(
         }
     }
     if community.is_paid {
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community_id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
+
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -598,14 +602,16 @@ pub async fn like_post(
     else {
         return Err(CommunityError::NotFound);
     };
-    if community.is_private  {
+    if community.is_private {
         let user = community::db::get_member(&state.db, &community.id, &claims.sub).await?;
         if user.is_none() {
             return Err(CommunityError::UserIsNotMember);
         }
     }
     if community.is_paid {
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community.id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
+
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -634,15 +640,18 @@ pub async fn like_post(
             recipient_id: post.author_id.clone(),
         };
 
-        let _ = state.amqp.basic_publish(
-            "app.events",
-            "notification.post_liked",
-            lapin::options::BasicPublishOptions::default(),
-            serde_json::to_vec(&event).unwrap().as_ref(),
-            lapin::BasicProperties::default()
-                .with_content_type("application/json".into())
-                .with_delivery_mode(2),
-        ).await;
+        let _ = state
+            .amqp
+            .basic_publish(
+                "app.events",
+                "notification.post_liked",
+                lapin::options::BasicPublishOptions::default(),
+                serde_json::to_vec(&event).unwrap().as_ref(),
+                lapin::BasicProperties::default()
+                    .with_content_type("application/json".into())
+                    .with_delivery_mode(2),
+            )
+            .await;
     }
 
     Ok(())
@@ -664,14 +673,15 @@ pub async fn create_comment(
     else {
         return Err(CommunityError::NotFound);
     };
-    if community.is_private  {
+    if community.is_private {
         let user = community::db::get_member(&state.db, &community_id, &claims.sub).await?;
         if user.is_none() {
             return Err(CommunityError::UserIsNotMember);
         }
     }
     if community.is_paid {
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community_id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -689,7 +699,7 @@ pub async fn create_comment(
 
     let is_reply = comment.parent_id.is_some();
     let parent_comment_id = comment.parent_id.clone();
-    
+
     let parent_comment = if let Some(ref pid) = parent_comment_id {
         db::get_comment(&state.db, &post_id, pid).await?
     } else {
@@ -721,15 +731,18 @@ pub async fn create_comment(
                 community_id: community.id.clone(),
                 recipient_id: parent.author_id.clone(),
             };
-            let _ = state.amqp.basic_publish(
-                "app.events",
-                "notification.comment_replied",
-                lapin::options::BasicPublishOptions::default(),
-                serde_json::to_vec(&event).unwrap().as_ref(),
-                lapin::BasicProperties::default()
-                    .with_content_type("application/json".into())
-                    .with_delivery_mode(2),
-            ).await;
+            let _ = state
+                .amqp
+                .basic_publish(
+                    "app.events",
+                    "notification.comment_replied",
+                    lapin::options::BasicPublishOptions::default(),
+                    serde_json::to_vec(&event).unwrap().as_ref(),
+                    lapin::BasicProperties::default()
+                        .with_content_type("application/json".into())
+                        .with_delivery_mode(2),
+                )
+                .await;
         }
     } else {
         let event = shared::events::AppEvent::PostCommented {
@@ -743,15 +756,18 @@ pub async fn create_comment(
             community_id: community.id.clone(),
             recipient_id: post.author_id.clone(),
         };
-        let _ = state.amqp.basic_publish(
-            "app.events",
-            "notification.post_commented",
-            lapin::options::BasicPublishOptions::default(),
-            serde_json::to_vec(&event).unwrap().as_ref(),
-            lapin::BasicProperties::default()
-                .with_content_type("application/json".into())
-                .with_delivery_mode(2),
-        ).await;
+        let _ = state
+            .amqp
+            .basic_publish(
+                "app.events",
+                "notification.post_commented",
+                lapin::options::BasicPublishOptions::default(),
+                serde_json::to_vec(&event).unwrap().as_ref(),
+                lapin::BasicProperties::default()
+                    .with_content_type("application/json".into())
+                    .with_delivery_mode(2),
+            )
+            .await;
     }
 
     Ok(Json(new_comment))
@@ -769,14 +785,16 @@ pub async fn get_comments(
     else {
         return Err(CommunityError::NotFound);
     };
-    if community.is_private{
+    if community.is_private {
         let user = community::db::get_member(&state.db, &community_id, &claims.sub).await?;
         if user.is_none() {
             return Err(CommunityError::UserIsNotMember);
         }
     }
     if community.is_paid {
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community_id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
+
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -841,14 +859,16 @@ pub async fn get_comment_replies(
     else {
         return Err(CommunityError::NotFound);
     };
-    if community.is_private{
+    if community.is_private {
         let user = community::db::get_member(&state.db, &community_id, &claims.sub).await?;
         if user.is_none() {
             return Err(CommunityError::UserIsNotMember);
         }
     }
     if community.is_paid {
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community_id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
+
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -919,14 +939,16 @@ pub async fn like_comment(
     else {
         return Err(CommunityError::NotFound);
     };
-    if community.is_private  {
+    if community.is_private {
         let user = community::db::get_member(&state.db, &community.id, &claims.sub).await?;
         if user.is_none() {
             return Err(CommunityError::UserIsNotMember);
         }
     }
     if community.is_paid {
-        let member_access = community_shared::verify_member_paid_access(&state.db, &community.id, &claims.sub).await?;
+        let member_access =
+            community::db::get_member(&state.db, &community.id, &claims.sub).await?;
+
         if member_access.is_none() {
             return Err(CommunityError::SubscriptionRequired);
         }
@@ -957,15 +979,18 @@ pub async fn like_comment(
             recipient_id: comment.author_id.clone(),
         };
 
-        let _ = state.amqp.basic_publish(
-            "app.events",
-            "notification.comment_liked",
-            lapin::options::BasicPublishOptions::default(),
-            serde_json::to_vec(&event).unwrap().as_ref(),
-            lapin::BasicProperties::default()
-                .with_content_type("application/json".into())
-                .with_delivery_mode(2),
-        ).await;
+        let _ = state
+            .amqp
+            .basic_publish(
+                "app.events",
+                "notification.comment_liked",
+                lapin::options::BasicPublishOptions::default(),
+                serde_json::to_vec(&event).unwrap().as_ref(),
+                lapin::BasicProperties::default()
+                    .with_content_type("application/json".into())
+                    .with_delivery_mode(2),
+            )
+            .await;
     }
 
     Ok(())
