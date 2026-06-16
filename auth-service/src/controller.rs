@@ -102,7 +102,7 @@ pub async fn create_user(
             state
                 .amqp
                 .basic_publish(
-                    "app.events",         // exchange
+                    "app.events",                   // exchange
                     "email.verification_requested", // routing key
                     lapin::options::BasicPublishOptions::default(),
                     serde_json::to_vec(&event)
@@ -661,7 +661,7 @@ pub async fn resend_verification_email(
     state
         .amqp
         .basic_publish(
-            "app.events",         // exchange
+            "app.events",                   // exchange
             "email.verification_requested", // routing key
             lapin::options::BasicPublishOptions::default(),
             serde_json::to_vec(&event)
@@ -754,7 +754,7 @@ pub async fn password_reset_request(
         );
         AuthError::Internal
     })?;
- 
+
     let event = shared::events::AppEvent::PasswordResetRequested {
         event_id: cuid::cuid2(),
         user_id: user.id,

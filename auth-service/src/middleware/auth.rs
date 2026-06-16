@@ -1,6 +1,5 @@
 use crate::error::AuthError;
 use crate::jwt::{Claims, map_jwt_error};
-use axum::http::HeaderMap;
 use axum::{extract::Request, middleware::Next, response::Response};
 use axum_extra::extract;
 use jsonwebtoken::{DecodingKey, Validation, decode};

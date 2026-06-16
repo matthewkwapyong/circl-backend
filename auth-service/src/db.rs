@@ -1,8 +1,4 @@
-use crate::{
-    dto::{ SessionUser},
-    jwt::RefreshClaims,
-    model::{ User},
-};
+use crate::{dto::SessionUser, model::User};
 use cuid::cuid2;
 use sqlx::{PgPool, Postgres, Transaction};
 
@@ -164,8 +160,6 @@ where
     Ok(())
 }
 
-
-
 // provider_user_id: String,
 // ) -> sqlx::Result<Option<OauthUserInfo>> {
 // let rec = sqlx::query_as::<_, OauthUserInfo>(
@@ -181,8 +175,6 @@ where
 // .await?;
 // Ok(rec)
 // }
-
-
 
 // ) -> sqlx::Result<Option<RefreshToken>> {
 //     sqlx::query_as!(

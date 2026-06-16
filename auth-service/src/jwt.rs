@@ -77,7 +77,7 @@ pub async fn issue_refresh_token(
     transaction: &mut Transaction<'_, Postgres>,
     device: &fingerprint::DeviceInfo,
 ) -> Result<String, AuthError> {
-    let (refresh_token, token_id) = create_refresh_token(&user.id);
+	    let (refresh_token, token_id) = create_refresh_token(&user.id);
     let salt = SaltString::generate(&mut OsRng);
     let token_hash = Argon2::default()
         .hash_password(refresh_token.as_bytes(), &salt)
@@ -108,8 +108,6 @@ pub async fn issue_refresh_token(
         );
         AuthError::Internal
     })?;
-    println!("helo");
-
     Ok(refresh_token)
 }
 
