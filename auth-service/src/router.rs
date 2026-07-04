@@ -1,5 +1,6 @@
 use crate::controller::{self, login};
 use crate::state::AppState;
+use axum::response::IntoResponse;
 use axum::{
     Router,
     middleware::from_fn,
@@ -36,8 +37,14 @@ pub fn user_router() -> Router<Arc<AppState>> {
         .route("/verify-refresh", post(controller::verify_refresh))
         .route("/verifySession", get(controller::verify_session))
         .route("/verify-email", get(controller::verify_email))
-        .route("/resend-verification", post(controller::resend_verification_email))
-        .route("/password-reset-request", post(controller::password_reset_request))
+        .route(
+            "/resend-verification",
+            post(controller::resend_verification_email),
+        )
+        .route(
+            "/password-reset-request",
+            post(controller::password_reset_request),
+        )
         .route("/password-reset", post(controller::password_reset))
         .route("/logout", post(controller::logout))
         .route(
@@ -45,9 +52,19 @@ pub fn user_router() -> Router<Arc<AppState>> {
             post(controller::complete_username).route_layer(from_fn(jwt_middleware)),
         )
         .route("/verify_access", get(controller::verify_access_token))
-        .route("/internal/users/batch", post(controller::get_batch_user_internal))
-        .route("/internal/users/{user_id}", get(controller::get_user_internal))
-        .route("/internal/users/{user_id}/full", get(controller::get_user_internal_full))
+        .route(
+            "/internal/users/batch",
+            post(controller::get_batch_user_internal),
+        )
+        .route(
+            "/internal/users/{user_id}",
+            get(controller::get_user_internal),
+        )
+        .route(
+            "/internal/users/{user_id}/full",
+            get(controller::get_user_internal_full),
+        )
+
     // .layer(
     //     ServiceBuilder::new()
     //         .layer(HandleErrorLayer::new(|e: axum::BoxError| async move {
@@ -66,3 +83,4 @@ pub fn user_router() -> Router<Arc<AppState>> {
     // )
     // .route("/register", post(create_user))
 }
+

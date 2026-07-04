@@ -1,16 +1,17 @@
 use crate::state::AppState;
+use bigdecimal::BigDecimal;
 use lapin::{options::*, types::FieldTable};
+use shared::events::AppEvent;
+use std::str::FromStr;
 use std::sync::Arc;
 use tokio_stream::StreamExt;
-use shared::events::AppEvent;
-use bigdecimal::BigDecimal;
-use std::str::FromStr;
 
 pub async fn start_consumer(state: Arc<AppState>) {
     let queue_name = "wallet_service_queue";
-    
+
     // Declare the queue
-    let _ = state.amqp_channel
+    let _ = state
+        .amqp_channel
         .queue_declare(
             queue_name,
             QueueDeclareOptions {
@@ -30,7 +31,8 @@ pub async fn start_consumer(state: Arc<AppState>) {
     ];
 
     for routing_key in events_to_bind {
-        let _ = state.amqp_channel
+        let _ = state
+            .amqp_channel
             .queue_bind(
                 queue_name,
                 "app.events",
@@ -41,7 +43,8 @@ pub async fn start_consumer(state: Arc<AppState>) {
             .await;
     }
 
-    let mut consumer = state.amqp_channel
+    let mut consumer = state
+        .amqp_channel
         .basic_consume(
             queue_name,
             "wallet_service_consumer",
@@ -86,10 +89,13 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
             let mut tx = state.db.begin().await?;
 
             // check if wallet exists
-            let wallet = sqlx::query!("SELECT id, currency FROM wallet.wallets WHERE owner_id = $1", owner_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-            
+            let wallet = sqlx::query!(
+                "SELECT id, currency FROM wallet.wallets WHERE owner_id = $1",
+                owner_id
+            )
+            .fetch_optional(&mut *tx)
+            .await?;
+
             let (wallet_id, currency) = if let Some(w) = wallet {
                 (w.id, w.currency)
             } else {
@@ -97,18 +103,25 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
                 let currency = "NGN".to_string();
                 sqlx::query!(
                     "INSERT INTO wallet.wallets (id, owner_id, currency) VALUES ($1, $2, $3)",
-                    id, owner_id, currency
-                ).execute(&mut *tx).await?;
+                    id,
+                    owner_id,
+                    currency
+                )
+                .execute(&mut *tx)
+                .await?;
                 (id, currency)
             };
 
             let reference = format!("charge_success:{}", paystack_reference);
-            
+
             // check if already credited
-            let exists = sqlx::query!("SELECT id FROM wallet.ledger_entries WHERE reference = $1", reference)
-                .fetch_optional(&mut *tx)
-                .await?;
-            
+            let exists = sqlx::query!(
+                "SELECT id FROM wallet.ledger_entries WHERE reference = $1",
+                reference
+            )
+            .fetch_optional(&mut *tx)
+            .await?;
+
             if exists.is_none() {
                 let amount_bd = BigDecimal::from_str(&amount).unwrap_or_default();
                 let ledger_id = cuid::cuid2();
@@ -123,7 +136,10 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
 
             tx.commit().await?;
         }
-        AppEvent::TransferSuccess { paystack_transfer_code, .. } => {
+        AppEvent::TransferSuccess {
+            paystack_transfer_code,
+            ..
+        } => {
             // mark withdrawal completed
             if !paystack_transfer_code.is_empty() {
                 sqlx::query!(
@@ -132,16 +148,20 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
                 ).execute(&state.db).await?;
             }
         }
-        AppEvent::TransferFailed { paystack_transfer_code, failure_reason, .. } => {
+        AppEvent::TransferFailed {
+            paystack_transfer_code,
+            failure_reason,
+            ..
+        } => {
             // reverse debit
             if !paystack_transfer_code.is_empty() {
                 let mut tx = state.db.begin().await?;
-                
+
                 let withdrawal = sqlx::query!(
                     "SELECT id, wallet_id, amount, currency, status FROM wallet.withdrawals WHERE paystack_transfer_code = $1",
                     paystack_transfer_code
                 ).fetch_optional(&mut *tx).await?;
-                
+
                 if let Some(w) = withdrawal {
                     if w.status == "processing" || w.status == "pending" {
                         sqlx::query!(
@@ -151,11 +171,14 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
 
                         let ledger_id = cuid::cuid2();
                         let reference = format!("withdrawal_failed:{}", w.id);
-                        
-                        let exists = sqlx::query!("SELECT id FROM wallet.ledger_entries WHERE reference = $1", reference)
-                            .fetch_optional(&mut *tx)
-                            .await?;
-                        
+
+                        let exists = sqlx::query!(
+                            "SELECT id FROM wallet.ledger_entries WHERE reference = $1",
+                            reference
+                        )
+                        .fetch_optional(&mut *tx)
+                        .await?;
+
                         if exists.is_none() {
                             sqlx::query!(
                                 r#"
@@ -167,7 +190,7 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
                         }
                     }
                 }
-                
+
                 tx.commit().await?;
             }
         }
@@ -181,9 +204,12 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
         } => {
             let mut tx = state.db.begin().await?;
 
-            let wallet = sqlx::query!("SELECT id, currency FROM wallet.wallets WHERE owner_id = $1", owner_id)
-                .fetch_optional(&mut *tx)
-                .await?;
+            let wallet = sqlx::query!(
+                "SELECT id, currency FROM wallet.wallets WHERE owner_id = $1",
+                owner_id
+            )
+            .fetch_optional(&mut *tx)
+            .await?;
 
             let wallet_id = if let Some(w) = wallet {
                 w.id
@@ -194,12 +220,15 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
 
             let amount_bd = BigDecimal::from_str(&amount).unwrap_or_default();
             let creator_earnings = amount_bd * BigDecimal::from_str("0.90").unwrap();
-            
+
             let reference = format!("subscription:{}:earning", subscription_id);
 
-            let exists = sqlx::query!("SELECT id FROM wallet.ledger_entries WHERE reference = $1", reference)
-                .fetch_optional(&mut *tx)
-                .await?;
+            let exists = sqlx::query!(
+                "SELECT id FROM wallet.ledger_entries WHERE reference = $1",
+                reference
+            )
+            .fetch_optional(&mut *tx)
+            .await?;
 
             if exists.is_none() {
                 let ledger_id = cuid::cuid2();
@@ -219,16 +248,26 @@ async fn handle_event(state: &Arc<AppState>, event: AppEvent) -> Result<(), anyh
                     ledger_id, wallet_id, "credit", creator_earnings, description, reference, metadata
                 ).execute(&mut *tx).await?;
 
-                tracing::info!("Credited {} to wallet {} for subscription {}", creator_earnings, wallet_id, subscription_id);
+                tracing::info!(
+                    "Credited {} to wallet {} for subscription {}",
+                    creator_earnings,
+                    wallet_id,
+                    subscription_id
+                );
             }
 
             tx.commit().await?;
         }
-        AppEvent::CommunityCreated { owner_id, is_paid, .. } => {
+        AppEvent::CommunityCreated {
+            owner_id, is_paid, ..
+        } => {
             if is_paid {
-                let exists = sqlx::query!("SELECT id FROM wallet.wallets WHERE owner_id = $1", owner_id)
-                    .fetch_optional(&state.db)
-                    .await?;
+                let exists = sqlx::query!(
+                    "SELECT id FROM wallet.wallets WHERE owner_id = $1",
+                    owner_id
+                )
+                .fetch_optional(&state.db)
+                .await?;
 
                 if exists.is_none() {
                     let id = cuid::cuid2();

@@ -50,7 +50,6 @@ pub async fn initiate_subscription(
     Extension(claims): Extension<Claims>,
     Json(body): Json<IntitiateTransaction>,
 ) -> Result<Json<TransactionResponseData>, SubscriptionError> {
-    println!("initiate subscription,{}",claims.sub);
     let IntitiateTransaction { community_id } = body;
     let mut tx = state
         .db
@@ -151,7 +150,7 @@ pub async fn initiate_subscription(
             .execute(&state.db)
             .await
             .map_err(|err| {
-                tracing::error!(error=%err,"Failed to save customer subscription");
+                tracing::error!(error=%err,"Failed to update customer subscription invoice");
                 SubscriptionError::Internal
             })?;
             return Ok(Json(transaction.data));
@@ -190,9 +189,39 @@ pub async fn initiate_subscription(
     }
     let now = chrono::Utc::now().naive_utc();
 
-    let sub = sqlx::query!(
-        "
-    	INSERT INTO subscription.subscriptions (id,user_id,community_id,plan_id,interval,status,paystack_customer_code)
+    let exists = sqlx::query_as!(
+        Subscription,
+        "SELECT * FROM subscription.subscriptions WHERE user_id = $1 AND community_id = $2",
+        &claims.sub,
+        &community_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|err| {
+        tracing::error!(error=%err,"Failed to check if customer subscription exists");
+        SubscriptionError::Internal
+    })?;
+
+    let mut sub;
+    if exists.is_some() {
+    	let ex = exists.unwrap();
+        sqlx::query_as!(
+            Subscription,
+            "UPDATE subscription.subscriptions SET status = 'pending', plan_id=$2 WHERE id = $1",
+            ex.id,
+            &plan.id,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|err| {
+            tracing::error!(error=%err,"Failed to update customer subscription status");
+            SubscriptionError::Internal
+        })?;
+        sub = ex;
+    } else {
+        sub = sqlx::query_as!(
+            Subscription,
+            "INSERT INTO subscription.subscriptions (id,user_id,community_id,plan_id,interval,status,paystack_customer_code)
     	VALUES ($1, $2, $3, $4, $5, $6, $7)
     	RETURNING *
     	",
@@ -205,10 +234,12 @@ pub async fn initiate_subscription(
         &customer.paystack_customer_code,
     )
     .fetch_one(&mut *tx)
-    .await.map_err(|err| {
+    .await
+    .map_err(|err| {
         tracing::error!(error=%err,"Failed to save customer subscription");
         SubscriptionError::Internal
     })?;
+    }
 
     sqlx::query!(
         r#"
@@ -225,6 +256,7 @@ pub async fn initiate_subscription(
     .await
     .map_err(|_| SubscriptionError::Internal)?;
 
+    tx.commit().await.map_err(|_| SubscriptionError::Internal)?;
     Ok(Json(transaction.data))
 }
 
@@ -427,6 +459,184 @@ pub async fn cancel_subscription(
     let event = shared::events::AppEvent::SubscriptionCancelled {
         event_id: cuid::cuid2(),
         user_id: claims.sub.clone(),
+        email: user.email,
+        community_id: sub.community_id,
+        community_name: community.name,
+        access_until: updated_sub
+            .current_period_end
+            .map(|dt| dt.to_string())
+            .unwrap_or_default(),
+    };
+
+    state
+        .amqp
+        .basic_publish(
+            "app.events",
+            "subscription.cancelled",
+            lapin::options::BasicPublishOptions::default(),
+            serde_json::to_vec(&event).unwrap().as_ref(),
+            lapin::BasicProperties::default()
+                .with_content_type("application/json".into())
+                .with_delivery_mode(2),
+        )
+        .await
+        .map_err(|e| {
+            tracing::error!(error=%e, "Failed to publish subscription.cancelled");
+            SubscriptionError::Internal
+        })?;
+
+    Ok(Json(updated_sub))
+}
+
+#[derive(serde::Deserialize)]
+pub struct ActiveSubscriptionQuery {
+    pub user_id: String,
+    pub community_id: String,
+}
+
+pub async fn get_active_subscription_internal(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    axum::extract::Query(query): axum::extract::Query<ActiveSubscriptionQuery>,
+) -> Result<Json<Option<Subscription>>, SubscriptionError> {
+    let secret = headers
+        .get("x-internal-secret")
+        .and_then(|v| v.to_str().ok())
+        .ok_or(SubscriptionError::Forbidden)?;
+
+    if secret != state.config.internal_secret {
+        return Err(SubscriptionError::Forbidden);
+    }
+
+    let sub = sqlx::query_as!(
+        Subscription,
+        r#"
+        SELECT * FROM subscription.subscriptions
+        WHERE user_id = $1 AND community_id = $2 AND status = 'active'
+        ORDER BY created_at DESC
+        LIMIT 1
+        "#,
+        query.user_id,
+        query.community_id
+    )
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error=%e, "Failed to fetch active subscription");
+        SubscriptionError::Internal
+    })?;
+
+    Ok(Json(sub))
+}
+
+#[derive(serde::Deserialize)]
+pub struct CancelSubscriptionPayload {
+    pub user_id: String,
+    pub community_id: String,
+}
+
+pub async fn cancel_subscription_internal(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(payload): Json<CancelSubscriptionPayload>,
+) -> Result<Json<Subscription>, SubscriptionError> {
+    let secret = headers
+        .get("x-internal-secret")
+        .and_then(|v| v.to_str().ok())
+        .ok_or(SubscriptionError::Forbidden)?;
+
+    if secret != state.config.internal_secret {
+        return Err(SubscriptionError::Forbidden);
+    }
+
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| SubscriptionError::Internal)?;
+
+    let sub = sqlx::query_as!(
+        Subscription,
+        "SELECT * FROM subscription.subscriptions WHERE user_id = $1 AND community_id = $2 AND status = 'active' ORDER BY created_at DESC LIMIT 1",
+        payload.user_id,
+        payload.community_id
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| {
+        tracing::error!(error=%e, "Failed to fetch subscription");
+        SubscriptionError::Internal
+    })?
+    .ok_or(SubscriptionError::NotFound)?;
+
+    if let (Some(code), Some(token)) = (
+        sub.paystack_subscription_code.clone(),
+        sub.paystack_email_token.clone(),
+    ) {
+        let client = reqwest::Client::new();
+        paystack::client::PaystackClient::disable_subscription(
+            client,
+            &state.config.paystack_secret_key,
+            code,
+            token,
+        )
+        .await?;
+    } else {
+        tracing::warn!(
+            "Subscription {} is active but missing paystack codes",
+            sub.id
+        );
+    }
+
+    let updated_sub = sqlx::query_as!(
+        Subscription,
+        r#"
+        UPDATE subscription.subscriptions
+        SET status = 'cancelled', cancelled_at = now(), updated_at = now()
+        WHERE id = $1
+        RETURNING *
+        "#,
+        sub.id
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        tracing::error!(error=%e, "Failed to update subscription");
+        SubscriptionError::Internal
+    })?;
+
+    tx.commit().await.map_err(|_| SubscriptionError::Internal)?;
+
+    let http = reqwest::Client::new();
+    let user = subscription_shared::get_user_auth_service(
+        &http,
+        &state.config.auth_service_url,
+        &state.config.internal_secret,
+        &payload.user_id,
+    )
+    .await
+    .unwrap_or(subscription_shared::InternalUserDto {
+        id: payload.user_id.clone(),
+        username: None,
+        email: "".to_string(),
+    });
+    let community = subscription_shared::get_community(
+        &http,
+        &state.config.community_service_url,
+        &state.config.internal_secret,
+        &sub.community_id,
+    )
+    .await
+    .unwrap_or(subscription_shared::InternalCommunityDto {
+        id: sub.community_id.clone(),
+        name: "".to_string(),
+        slug: "".to_string(),
+        owner_id: "".to_string(),
+    });
+
+    let event = shared::events::AppEvent::SubscriptionCancelled {
+        event_id: cuid::cuid2(),
+        user_id: payload.user_id.clone(),
         email: user.email,
         community_id: sub.community_id,
         community_name: community.name,

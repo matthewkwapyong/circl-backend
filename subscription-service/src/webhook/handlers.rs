@@ -1,5 +1,6 @@
 use crate::AppState;
 use crate::error::SubscriptionError;
+use crate::model;
 use crate::shared as subscription_shared;
 use axum::{
     body::Bytes,
@@ -11,7 +12,6 @@ use hmac::{Hmac, Mac};
 use serde_json::Value;
 use sha2::Sha512;
 use std::sync::Arc;
-use crate::model;
 
 type HmacSha512 = Hmac<Sha512>;
 
@@ -20,7 +20,6 @@ pub async fn handle_paystack_webhook(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, SubscriptionError> {
-    println!("\n\n\n\n\n\n\n\n WEBHOOK TOUCHED");
     let signature = headers
         .get("x-paystack-signature")
         .and_then(|val| val.to_str().ok())
@@ -45,7 +44,6 @@ pub async fn handle_paystack_webhook(
             return Err(SubscriptionError::InvalidValue);
         }
     };
-    println!("{:?}", event);
     let event_type = event["event"].as_str().unwrap_or_default();
     let reference = event["data"]["reference"].as_str().unwrap_or_default();
 
@@ -66,7 +64,7 @@ pub async fn handle_paystack_webhook(
 
     match event_type {
         "charge.success" => handle_charge_success(&state, &event).await?,
-	    "transfer.success" => handle_transfer_success(&state, &event).await?,
+        "transfer.success" => handle_transfer_success(&state, &event).await?,
         "transfer.failed" => handle_transfer_failed(&state, &event).await?,
         "subscription.create" => handle_subscription_create(&state, &event).await?,
         "subscription.disable" => handle_subscription_disable(&state, &event).await?,
@@ -93,7 +91,6 @@ async fn handle_charge_success(
     state: &Arc<AppState>,
     event: &Value,
 ) -> Result<(), SubscriptionError> {
-	println!("\n\n\n\n\n\n handle charge ");
     let customer_code = event["data"]["customer"]["customer_code"]
         .as_str()
         .unwrap_or_default();
@@ -180,7 +177,7 @@ async fn handle_charge_success(
     .execute(&mut *tx)
     .await
     .map_err(|_| SubscriptionError::Internal)?;
-    
+
     // sqlx::query!(
     //     r#"
     //     INSERT INTO subscription.invoices (id, subscription_id, amount, status, paystack_reference, paid_at)
@@ -219,19 +216,19 @@ async fn handle_charge_success(
         .to_string();
 
     let client = reqwest::Client::new();
+
     let community = subscription_shared::get_community(
         &client,
         &state.config.community_service_url,
         &state.config.internal_secret,
         &sub.community_id,
     )
-    .await
-    .unwrap_or(subscription_shared::InternalCommunityDto {
-        id: sub.community_id.clone(),
-        name: "".to_string(),
-        slug: "".to_string(),
-        owner_id: "".to_string(),
-    });
+    .await;
+    let Ok(community) = community else {
+        tracing::error!("Failed to fetch community data, {:?} \n reference:{}",&sub,reference);
+        return Err(SubscriptionError::Internal);
+    };
+
 
     let app_event = shared::events::AppEvent::SubscriptionActivated {
         event_id: cuid::cuid2(),
@@ -245,7 +242,6 @@ async fn handle_charge_success(
         interval: sub.interval.clone(),
         current_period_end: current_period_end.to_string(),
     };
-    println!("\n\n\n\n\n\n handle charge success2222");
     let _ = state
         .amqp
         .basic_publish(

@@ -9,8 +9,17 @@ use super::handlers;
 pub fn wallet_routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/", axum::routing::get(handlers::get_wallet))
-        .route("/transactions", axum::routing::get(handlers::get_transactions))
-        .route("/withdrawals", axum::routing::get(handlers::get_withdrawals))
-        .route("/verify-account", axum::routing::get(handlers::verify_account))
+        .route(
+            "/transactions",
+            axum::routing::get(handlers::get_transactions),
+        )
+        .route(
+            "/withdrawals",
+            axum::routing::get(handlers::get_withdrawals),
+        )
+        .route(
+            "/verify-account",
+            axum::routing::get(handlers::verify_account),
+        )
         .route("/withdraw", axum::routing::post(handlers::withdraw))
 }

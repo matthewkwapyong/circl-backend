@@ -14,3 +14,9 @@ pub fn subscription_router() -> Router<Arc<AppState>> {
 
     // .layer(middleware::from_fn_with_state(state.clone(), auth::jwt_middleware))
 }
+
+pub fn internal_subscription_router() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/active", get(handlers::get_active_subscription_internal))
+        .route("/cancel", post(handlers::cancel_subscription_internal))
+}

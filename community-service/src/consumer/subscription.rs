@@ -195,6 +195,21 @@ async fn handle_subscription_activated(
         );
         CommunityError::Internal
     })?;
+    sqlx::query!(
+        r#"
+      	UPDATE community.communities SET member_count = member_count + 1 where id = $1 AND is_deleted = false
+      "#,
+        community_id,
+    )
+    .execute(conn.as_mut())
+    .await
+    .map_err(|e| {
+        tracing::error!(
+            error = %e,
+            "Failed to insert community.member"
+        );
+        CommunityError::Internal
+    })?;
 
     tracing::info!(
         user_id = %user_id,

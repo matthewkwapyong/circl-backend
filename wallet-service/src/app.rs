@@ -1,9 +1,11 @@
+use crate::middleware::auth;
 use crate::state::AppState;
 use crate::wallet::routes::wallet_routes;
 use axum::middleware;
-use crate::middleware::auth;
+use axum::response::IntoResponse;
 use axum::{
     Router,
+    routing::{get},
     http::{
         HeaderValue,
         header::{AUTHORIZATION, CONTENT_TYPE},
@@ -34,6 +36,14 @@ pub fn app_router(state: Arc<AppState>) -> Router {
             state.clone(),
             auth::jwt_middleware,
         ))
+        .route("/health", get(health_handler))
         .with_state(state)
         .layer(cors_layer)
+}
+pub async fn health_handler() -> impl IntoResponse {
+    axum::Json(serde_json::json!({
+        "status": "ok",
+        "service": "api-gateway",
+        "version": env!("CARGO_PKG_VERSION")
+    }))
 }

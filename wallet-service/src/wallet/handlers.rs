@@ -14,7 +14,6 @@ pub async fn get_wallet(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<WalletDto>, WalletError> {
-	println!("\n\n\n\n\n\n\n\n GET WALLET TOUCHED");
     let wallet = sqlx::query!(
         "SELECT * FROM wallet.wallets WHERE owner_id = $1",
         claims.sub

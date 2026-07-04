@@ -198,9 +198,9 @@ pub async fn get_community(
                 is_member: false,
                 pending_approval: false,
                 role: None,
-                settings: None ,
+                settings: None,
             };
-            return Ok((StatusCode::OK, Json(community_dto)))
+            return Ok((StatusCode::OK, Json(community_dto)));
             // return Err(CommunityError::SubscriptionRequired);
         }
     }
@@ -564,6 +564,7 @@ pub async fn join_community(
 
     Ok(StatusCode::OK)
 }
+
 pub async fn leave_community(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
@@ -581,8 +582,85 @@ pub async fn leave_community(
         return Err(CommunityError::Forbidden);
     };
     if member.role == "owner" {
-        return Ok(StatusCode::FORBIDDEN);
+        return Ok(StatusCode::FORBIDDEN.into_response());
     }
+
+    let mut message = String::from("You have left the community.");
+
+    if community.is_paid {
+        let client = reqwest::Client::new();
+        // a. check active subscription
+        let check_res = client
+            .get(&format!(
+                "{}/internal/subscriptions/active",
+                state.config.subscription_service_url
+            ))
+            .header("x-internal-secret", &state.config.internal_secret)
+            .query(&[("user_id", &claims.sub), ("community_id", &id)])
+            .send()
+            .await;
+
+        match check_res {
+            Ok(res) if res.status().is_success() => {
+                let val = res
+                    .json::<serde_json::Value>()
+                    .await
+                    .unwrap_or(serde_json::Value::Null);
+
+                // b. if active subscription found
+                if !val.is_null() {
+                    let cancel_res = client
+                        .post(&format!(
+                            "{}/internal/subscriptions/cancel",
+                            state.config.subscription_service_url
+                        ))
+                        .header("x-internal-secret", &state.config.internal_secret)
+                        .json(&serde_json::json!({
+                            "user_id": claims.sub,
+                            "community_id": id
+                        }))
+                        .send()
+                        .await;
+
+                    match cancel_res {
+                        Ok(r) if r.status().is_success() => {
+                            message = format!("You have left the community.",);
+                            // let sub_val = r
+                            //     .json::<serde_json::Value>()
+                            //     .await
+                            //     .unwrap_or(serde_json::Value::Null);
+                            // if let Some(end_date) =
+                            //     sub_val.get("current_period_end").and_then(|v| v.as_str())
+                            // {
+                            //     // return Ok((
+                            //     //     StatusCode::OK,
+                            //     //     axum::Json(serde_json::json!({ "message": message })),
+                            //     // )
+                            //     //     .into_response())
+                            // }
+                        }
+                        Ok(r) => tracing::error!(
+                            "Failed to cancel subscription during community leave, status: {}",
+                            r.status()
+                        ),
+                        Err(e) => {
+                            tracing::error!(error = %e, "Failed to cancel subscription during community leave")
+                        }
+                    }
+                }
+            }
+            Ok(res) => {
+                tracing::error!(
+                    "Failed to check active subscription, status: {}",
+                    res.status()
+                );
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "Failed to check active subscription");
+            }
+        }
+    }
+
     let mut tx = state.db.begin().await.map_err(|e| {
         tracing::error!(
             error = %e,
@@ -592,15 +670,16 @@ pub async fn leave_community(
     })?;
 
     sqlx::query!(
-        "DELETE FROM community.members where user_id = $1",
-        claims.sub.clone()
+        "DELETE FROM community.members where user_id = $1 AND community_id = $2",
+        claims.sub.clone(),
+        id,
     )
     .execute(&mut *tx)
     .await
     .map_err(|e| {
         tracing::error!(
             error = %e,
-            "Failed to insert community.member"
+            "Failed to delete community.member"
         );
         CommunityError::Internal
     })?;
@@ -616,7 +695,7 @@ pub async fn leave_community(
     .map_err(|e| {
         tracing::error!(
             error = %e,
-            "Failed to insert increment member"
+            "Failed to update member count"
         );
         CommunityError::Internal
     })?;
@@ -655,7 +734,11 @@ pub async fn leave_community(
             CommunityError::Internal
         })?;
 
-    Ok(StatusCode::OK)
+    Ok((
+        StatusCode::OK,
+        axum::Json(serde_json::json!({ "message": message })),
+    )
+        .into_response())
 }
 
 pub async fn list_members(
@@ -971,6 +1054,7 @@ pub async fn verify_community(
     let Some(community) = community else {
         return Err(CommunityError::NotFound);
     };
+
 
     Ok(Json(serde_json::json!({
         "id": community.id,

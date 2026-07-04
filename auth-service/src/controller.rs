@@ -405,7 +405,6 @@ pub async fn verify_refresh(
     })?
     .ok_or(AuthError::InvalidToken)?;
 
-    println!("dadadad");
 
     if old.revoked {
         sqlx::query!(

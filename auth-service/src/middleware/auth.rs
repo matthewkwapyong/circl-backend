@@ -20,8 +20,7 @@ pub async fn jwt_middleware(mut request: Request, next: Next) -> Result<Response
 
     // Inject claims so handlers can extract them
     request.extensions_mut().insert(claims);
-    // let res = next.run(request).await;
-    // res.
+    // inject x-user-id header for downstream services
 
     Ok(next.run(request).await)
 }

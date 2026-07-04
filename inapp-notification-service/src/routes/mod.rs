@@ -6,12 +6,13 @@ use crate::ws;
 
 use axum::{
     Router,
-    middleware,
     http::{
         HeaderValue,
         header::{AUTHORIZATION, CONTENT_TYPE},
         method::Method,
     },
+    middleware,
+    response::IntoResponse,
     routing::{get, patch, post},
 };
 use std::sync::Arc;
@@ -46,33 +47,15 @@ pub fn routes(state: Arc<AppState>) -> Router {
             state.clone(),
             auth::jwt_middleware,
         ))
+        .route("/health", get(health_handler))
         .with_state(state)
         .layer(cors_layer)
 }
+pub async fn health_handler() -> impl IntoResponse {
+    axum::Json(serde_json::json!({
+        "status": "ok",
+        "service": "api-gateway",
+        "version": env!("CARGO_PKG_VERSION")
+    }))
+}
 
-// async fn handler2() -> impl IntoResponse {
-//     println!("i was touched \n\n\n\n\n\n\n\n\n\n\n\n\n\n");
-//     "hello world"
-// }
-// async fn handler(ws: WebSocketUpgrade) -> Response {
-//     println!("i was touched \n\n\n\n\n\n\n\n\n\n\n\n\n\n");
-//     ws.on_upgrade(handle_socket)
-// }
-
-// async fn handle_socket(mut socket: WebSocket) {
-//     while let Some(msg) = socket.recv().await {
-//         let msg = if let Ok(msg) = msg {
-//             msg
-//         } else {
-//             // client disconnected
-//             return;
-//         };
-
-//         println!("i was {msg:?} \n\n\n\n\n\n\n\n\n\n\n\n\n\n");
-
-//         if socket.send(msg).await.is_err() {
-//             // client disconnected
-//             return;
-//         }
-//     }
-// }

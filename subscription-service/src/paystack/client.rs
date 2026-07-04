@@ -24,10 +24,7 @@ impl PaystackClient {
         if !response.status().is_success() {
             return Err(SubscriptionError::Internal);
         }
-        // println!(
-        //     "\n\n\n\n\n\n\n\n\n\n{:?}",
-        //     response.text().await.unwrap_or_default()
-        // );
+
         let response_body = response
             .json::<TransactionResponse>()
             .await

@@ -564,7 +564,6 @@ pub async fn get_comment(
     post_id: &str,
     comment_id: &str,
 ) -> Result<Option<model::Comment>, CommunityError> {
-	println!("{:?},{:?}",post_id,comment_id);
     let comment = sqlx::query_as!(
         model::Comment,
         r#"SELECT c.*,

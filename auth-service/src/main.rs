@@ -11,12 +11,11 @@ pub mod router;
 mod validator;
 
 use axum::{
-    Router,
-    http::{
+    Router, http::{
         HeaderValue,
         header::{AUTHORIZATION, CONTENT_TYPE},
         method::Method,
-    },
+    }, response::IntoResponse,
 };
 use dotenv::dotenv;
 use sqlx::postgres::PgPoolOptions;
@@ -26,7 +25,7 @@ mod config;
 mod state;
 use config::Config;
 use state::AppState;
-
+use axum::routing::get;
 use lapin;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
@@ -82,6 +81,8 @@ async fn main() -> Result<(), axum::Error> {
     let app = Router::new()
         // `GET /` goes to `root`
         .nest("/auth", router::user_router())
+        .route("/health", get(health_handler))
+
         .with_state(app_state)
         .layer(cors_layer);
     // run our app with hyper, listening globally on port 3000
@@ -92,3 +93,10 @@ async fn main() -> Result<(), axum::Error> {
 }
 
 // basic handler that responds with a static string
+pub async fn health_handler() -> impl IntoResponse {
+    axum::Json(serde_json::json!({
+        "status": "ok",
+        "service": "api-gateway",
+        "version": env!("CARGO_PKG_VERSION")
+    }))
+}

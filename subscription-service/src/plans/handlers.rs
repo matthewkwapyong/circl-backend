@@ -70,13 +70,7 @@ pub async fn create_plan(
     if create_plan.interval != "monthly" && create_plan.interval != "yearly" {
         return Err(SubscriptionError::InvalidValue);
     }
-    // // let plan_name = format!("{} - {}", plan.name, plan.interval);
-    // println!("\n\n\n\n\n\n\n\n {:?}",create_plan);
-    // println!("\n\n\n\n\n\n\n\n {:?}",create_plan.price.clone() * 100);
-    // let float_val: f64 = create_plan.eprice.clone().to_f64().unwrap_or_default();
-    // let int_val: i64 = create_plan.price.clone().to_i64().unwrap_or_default();
-    // println!("\n\n\n\n\n\n\n\n {:?}",float_val);
-    // println!("\n\n\n\n\n\n\n\n {:?}",int_val);
+  
     let amount: bigdecimal::BigDecimal = create_plan.price * 100;
     
     let plan = serde_json::json!({
@@ -86,7 +80,6 @@ pub async fn create_plan(
         "interval": create_plan.interval,
         "currency": "NGN"
     });
-    println!("\n\n\n\n\n\n\n\n {:?}",plan.to_string());
     
     let client = reqwest::Client::new();
     let response = client
@@ -104,9 +97,7 @@ pub async fn create_plan(
         })?;
 
     if response.status() != reqwest::StatusCode::CREATED {
-        tracing::error!("Failed to create plan: status code {}", response.status());
-        println!("\n\n\n\n\n\n\n\n\n\n\n {:?}",response.text().await);
-        
+        tracing::error!("Failed to create plan: status code {}", response.status());        
         return Err(SubscriptionError::Internal);
     }
     let response = response.json::<CreatePaystackPlanResponse>().await.unwrap();

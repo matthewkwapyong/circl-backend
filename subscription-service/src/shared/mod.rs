@@ -18,7 +18,6 @@ pub struct InternalUserDto {
     pub email: String,
 }
 
-
 pub async fn get_user_auth_service(
     http: &reqwest::Client,
     auth_service_url: &str,
@@ -37,25 +36,22 @@ pub async fn get_user_auth_service(
             tracing::error!(e=%e);
             SubscriptionError::Internal
         })?;
-   
+
     match res.status() {
         StatusCode::OK => {
-            let user: InternalUserDto =
-                res.json().await.map_err(|e| {
-                    tracing::error!(
-                        error = %e,
-                        "Failed to parse user from response"
-                    );
-                    SubscriptionError::Internal
-                })?;
+            let user: InternalUserDto = res.json().await.map_err(|e| {
+                tracing::error!(
+                    error = %e,
+                    "Failed to parse user from response"
+                );
+                SubscriptionError::Internal
+            })?;
             Ok(user)
         }
         StatusCode::NOT_FOUND => Err(SubscriptionError::NotFound),
         _ => Err(SubscriptionError::Internal),
     }
 }
-
-
 
 pub async fn get_full_user_auth_service(
     http: &reqwest::Client,
@@ -75,17 +71,16 @@ pub async fn get_full_user_auth_service(
             tracing::error!(e=%e);
             SubscriptionError::Internal
         })?;
-   
+
     match res.status() {
         StatusCode::OK => {
-            let user: dto::InternalUserFullDto =
-                res.json().await.map_err(|e| {
-                    tracing::error!(
-                        error = %e,
-                        "Failed to parse full user from response"
-                    );
-                    SubscriptionError::Internal
-                })?;
+            let user: dto::InternalUserFullDto = res.json().await.map_err(|e| {
+                tracing::error!(
+                    error = %e,
+                    "Failed to parse full user from response"
+                );
+                SubscriptionError::Internal
+            })?;
             Ok(user)
         }
         StatusCode::NOT_FOUND => Err(SubscriptionError::NotFound),
@@ -118,17 +113,15 @@ pub async fn get_community(
             tracing::error!(e=%e);
             SubscriptionError::Internal
         })?;
-   
     match res.status() {
         StatusCode::OK => {
-            let community: InternalCommunityDto =
-                res.json().await.map_err(|e| {
-                    tracing::error!(
-                        error = %e,
-                        "Failed to parse community from response"
-                    );
-                    SubscriptionError::Internal
-                })?;
+            let community: InternalCommunityDto = res.json().await.map_err(|e| {
+                tracing::error!(
+                    error = %e,
+                    "Failed to parse community from response"
+                );
+                SubscriptionError::Internal
+            })?;
             Ok(community)
         }
         StatusCode::NOT_FOUND => Err(SubscriptionError::NotFound),

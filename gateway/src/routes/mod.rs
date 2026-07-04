@@ -113,7 +113,6 @@ pub async fn health_services_handler(
         ("wallet", &state.config.wallet_service_url),
     ];
     
-    println!("{:?}",services);
 
     let mut results = serde_json::Map::new();
     results.insert("gateway".to_string(), serde_json::json!("ok"));
