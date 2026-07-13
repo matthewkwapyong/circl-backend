@@ -28,7 +28,7 @@ pub fn app_router(state: Arc<AppState>) -> Router {
             Method::DELETE,
             Method::PATCH,
         ])
-        .allow_origin("http://localhost:4000".parse::<HeaderValue>().unwrap())
+        .allow_origin(state.config.frontend_url.parse::<HeaderValue>().unwrap())
         .allow_headers([AUTHORIZATION, CONTENT_TYPE])
         .allow_credentials(true);
 

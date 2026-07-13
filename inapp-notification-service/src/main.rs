@@ -11,6 +11,7 @@ mod middleware;
 mod routes;
 mod state;
 mod ws;
+mod telemetry;
 
 use dotenv::dotenv;
 use routes::routes;
@@ -20,17 +21,9 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<(), axum::Error> {
-    let filter = filter_fn(|metadata| {
-        // Only allow DEBUG and ERROR levels
-        metadata.level() == &tracing::Level::DEBUG || metadata.level() == &tracing::Level::ERROR
-    });
-
-    tracing_subscriber::registry()
-        .with(fmt::layer().with_filter(filter))
-        .init();
-
     dotenv().ok();
     let app_config = config::Config::from_env();
+    telemetry::init_telemetry("inapp-notification-service", &app_config.otlp_endpoint);
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -98,7 +91,7 @@ async fn main() -> Result<(), axum::Error> {
     // spawn consumer
     let consumer_state = Arc::clone(&app_state);
     tokio::spawn(async move {
-        loop {
+        loop {  
             if let Err(e) = consumer::start(Arc::clone(&consumer_state)).await {
                 tracing::error!(error = %e, "Inapp consumer crashed, restarting...");
                 tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
@@ -136,6 +129,8 @@ async fn main() -> Result<(), axum::Error> {
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8003").await.unwrap();
     axum::serve(listener, app).await.unwrap();
+
+    telemetry::shutdown_telemetry();
 
     Ok(())
 }

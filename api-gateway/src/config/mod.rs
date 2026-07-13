@@ -16,6 +16,7 @@ pub struct Config {
     pub trust_proxy: bool,
     pub rate_limit_per_second: u32,
     pub rate_limit_burst: u32,
+    pub otlp_endpoint: String,
 }
 
 impl Config {
@@ -26,7 +27,7 @@ impl Config {
             jwt_access_secret: std::env::var("JWT_SECRET").expect("JWT_SECRET missing"),
 
             internal_secret: std::env::var("INTERNAL_SECRET").expect("INTERNAL_SECRET missing"),
-            frontend_url: std::env::var("FRONT_END_URL").expect("INTERNAL_SECRET missing"),
+            frontend_url: std::env::var("FRONTEND_URL").expect("INTERNAL_SECRET missing"),
 
             auth_service_url: std::env::var("AUTH_SERVICE_URL").expect("AUTH_SERVICE_URL missing"),
 
@@ -61,6 +62,9 @@ impl Config {
                 .unwrap_or_else(|_| "30".to_string())
                 .parse()
                 .expect("RATE_LIMIT_BURST must be a valid u32"),
+
+            otlp_endpoint: std::env::var("OTLP_ENDPOINT")
+                .unwrap_or_else(|_| "http://localhost:4317".to_string()),
         }
     }
 }

@@ -8,7 +8,7 @@ pub type NotificationSender = mpsc::UnboundedSender<String>;
 
 // global map of connected users
 // user_id → sender channel
-// 
+//
 #[derive(Clone)]
 pub struct Connections {
     inner: DashMap<UserId, NotificationSender>,
@@ -32,6 +32,7 @@ impl Connections {
     }
 
     pub fn send(&self, user_id: &str, message: &str) {
+        println!("\n\n\n\n\n\n\n\n\n got a sent req");
         if let Some(sender) = self.inner.get(user_id) {
             sender.send(message.to_string()).ok();
         }

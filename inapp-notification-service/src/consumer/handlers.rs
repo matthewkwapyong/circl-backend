@@ -1,9 +1,11 @@
 use crate::error::InappError;
 use crate::state::AppState;
+use cuid;
+use serde_json::Value;
 use shared::inapp_events::InAppEvent;
 use std::sync::Arc;
-use cuid;
 pub async fn process_message(state: &Arc<AppState>, data: &[u8]) -> Result<(), InappError> {
+    println!("\n\n\n\n\n\n\n\n\n Message");
     // 1. parse event
     let event: InAppEvent = serde_json::from_slice(data).map_err(|e| {
         tracing::error!(error = %e, "Failed to parse inapp event");
@@ -43,97 +45,95 @@ pub async fn process_message(state: &Arc<AppState>, data: &[u8]) -> Result<(), I
     }
 
     // 4. build notification from event
-    let notification = match &event {
+    let (recipient_id, actor_id, r#type, meta_data) = match &event {
         InAppEvent::PostLiked {
             actor_username,
             post_id,
             post_title,
-            community_id,
+            community_slug,
             recipient_id,
             actor_id,
             ..
-        } => NotificationInsert {
-            recipient_id: recipient_id.clone(),
-            actor_id: Some(actor_id.clone()),
-            notification_type: "post_liked".to_string(),
-            entity_type: "post".to_string(),
-            entity_id: post_id.clone(),
-            community_id: Some(community_id.clone()),
-            message: format!(
-                "{} liked your post \"{}\"",
-                actor_username,
-                truncate(post_title, 50)
-            ),
-        },
-
+        } => (
+            recipient_id.clone(),
+            actor_id.clone(),
+            "post_liked".to_string(),
+            serde_json::to_value(crate::consumer::dto::PostLikedMetadata {
+                actor_username: actor_username.clone(),
+                post_id: post_id.clone(),
+                post_title: post_title.clone(),
+                community_slug: community_slug.clone(),
+            }).unwrap(),
+        ),
         InAppEvent::PostCommented {
             actor_username,
             post_id,
             post_title,
             comment_id,
-            community_id,
+            community_slug,
             recipient_id,
+            comment_preview,
             actor_id,
             ..
-        } => NotificationInsert {
-            recipient_id: recipient_id.clone(),
-            actor_id: Some(actor_id.clone()),
-            notification_type: "post_commented".to_string(),
-            entity_type: "comment".to_string(),
-            entity_id: comment_id.clone(),
-            community_id: Some(community_id.clone()),
-            message: format!(
-                "{} commented on your post \"{}\"",
-                actor_username,
-                truncate(post_title, 50)
-            ),
-        },
+        } => (
+            recipient_id.clone(),
+            actor_id.clone(),
+            "post_commented".to_string(),
+            serde_json::to_value(crate::consumer::dto::PostCommentedMetadata {
+                actor_username: actor_username.clone(),
+                post_id: post_id.clone(),
+                post_title: post_title.clone(),
+                comment_id: comment_id.clone(),
+                comment_preview: comment_preview.clone(),
+                community_slug: community_slug.clone(),
+            }).unwrap(),
+        ),
 
         InAppEvent::CommentReplied {
             actor_username,
             comment_id,
             post_id,
-            community_id,
+            community_slug,
             recipient_id,
             actor_id,
             comment_preview,
+            parent_comment_id,
             ..
-        } => NotificationInsert {
-            recipient_id: recipient_id.clone(),
-            actor_id: Some(actor_id.clone()),
-            notification_type: "comment_replied".to_string(),
-            entity_type: "comment".to_string(),
-            entity_id: comment_id.clone(),
-            community_id: Some(community_id.clone()),
-            message: format!(
-                "{} replied to your comment: \"{}\"",
-                actor_username,
-                truncate(comment_preview, 60)
-            ),
-        },
+        } => (
+            recipient_id.clone(),
+            actor_id.clone(),
+            "comment_replied".to_string(),
+            serde_json::to_value(crate::consumer::dto::CommentRepliedMetadata {
+                actor_username: actor_username.clone(),
+                comment_id: comment_id.clone(),
+                comment_preview: comment_preview.clone(),
+                parent_comment_id: parent_comment_id.clone(),
+                post_id: post_id.clone(),
+                community_slug: community_slug.clone(),
+            }).unwrap(),
+        ),
 
         InAppEvent::CommentLiked {
             actor_username,
             comment_id,
             post_id,
-            community_id,
+            community_slug,
             recipient_id,
             actor_id,
             comment_preview,
             ..
-        } => NotificationInsert {
-            recipient_id: recipient_id.clone(),
-            actor_id: Some(actor_id.clone()),
-            notification_type: "comment_liked".to_string(),
-            entity_type: "comment".to_string(),
-            entity_id: comment_id.clone(),
-            community_id: Some(community_id.clone()),
-            message: format!(
-                "{} liked your comment: \"{}\"",
-                actor_username,
-                truncate(comment_preview, 60)
-            ),
-        },
+        } => (
+            recipient_id.clone(),
+            actor_id.clone(),
+            "comment_liked".to_string(),
+            serde_json::to_value(crate::consumer::dto::CommentLikedMetadata {
+                actor_username: actor_username.clone(),
+                comment_id: comment_id.clone(),
+                comment_preview: comment_preview.clone(),
+                post_id: post_id.clone(),
+                community_slug: community_slug.clone(),
+            }).unwrap(),
+        ),
 
         InAppEvent::MemberJoined {
             actor_username,
@@ -142,38 +142,34 @@ pub async fn process_message(state: &Arc<AppState>, data: &[u8]) -> Result<(), I
             recipient_id,
             actor_id,
             ..
-        } => NotificationInsert {
-            recipient_id: recipient_id.clone(),
-            actor_id: Some(actor_id.clone()),
-            notification_type: "member_joined".to_string(),
-            entity_type: "community".to_string(),
-            entity_id: community_id.clone(),
-            community_id: Some(community_id.clone()),
-            message: format!(
-                "{} joined your community \"{}\"",
-                actor_username, community_name
-            ),
-        },
+        } => (
+            recipient_id.clone(),
+            actor_id.clone(),
+            "member_joined".to_string(),
+            serde_json::to_value(crate::consumer::dto::MemberJoinedMetadata {
+                actor_username: actor_username.clone(),
+                community_id: community_id.clone(),
+                community_name: community_name.clone(),
+            }).unwrap(),
+        ),
 
         _ => return Ok(()),
     };
 
     // 5. insert into DB
-    let inserted = sqlx::query!(
+    let inserted = sqlx::query_as!(
+        crate::consumer::dto::Notification,
         r#"
-        INSERT INTO inapp.notifications
-        (id, recipient_id, actor_id, type, entity_type, entity_id, community_id, message, is_read, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false, now())
-        RETURNING id, recipient_id, actor_id, type, entity_type, entity_id, community_id, message, is_read, created_at
+        INSERT INTO inapp.notifications_v2
+        (id, recipient_id, actor_id, type, meta_data, is_read, created_at)
+        VALUES ($1, $2, $3, $4, $5, false, now())
+        RETURNING id, recipient_id, actor_id, type as "type!", is_read, created_at, meta_data
         "#,
         cuid::cuid2(),
-        notification.recipient_id,
-        notification.actor_id,
-        notification.notification_type,
-        notification.entity_type,
-        notification.entity_id,
-        notification.community_id,
-        notification.message,
+        recipient_id,
+        actor_id,
+        r#type,
+        meta_data
     )
     .fetch_one(&mut *conn)
     .await
@@ -183,21 +179,10 @@ pub async fn process_message(state: &Arc<AppState>, data: &[u8]) -> Result<(), I
     })?;
 
     // 6. push to WebSocket if user is connected
-    let payload = serde_json::json!({
-        "id": inserted.id,
-        "type": inserted.r#type,
-        "message": inserted.message,
-        "entity_type": inserted.entity_type,
-        "entity_id": inserted.entity_id,
-        "community_id": inserted.community_id,
-        "actor_id": inserted.actor_id,
-        "is_read": inserted.is_read,
-        "created_at": inserted.created_at,
-    });
-
+    let payload_str = serde_json::to_string(&inserted).unwrap();
     state
         .connections
-        .send(&notification.recipient_id, &payload.to_string());
+        .send(&inserted.recipient_id, &payload_str);
 
     // 7. mark event as processed
     sqlx::query!(
@@ -214,28 +199,9 @@ pub async fn process_message(state: &Arc<AppState>, data: &[u8]) -> Result<(), I
 
     tracing::info!(
         event_id = %event_id,
-        recipient_id = %notification.recipient_id,
+        recipient_id = %inserted.recipient_id,
         "Inapp notification sent"
     );
 
     Ok(())
-}
-
-struct NotificationInsert {
-    recipient_id: String,
-    actor_id: Option<String>,
-    notification_type: String,
-    entity_type: String,
-    entity_id: String,
-    community_id: Option<String>,
-    message: String,
-}
-
-fn truncate(s: &str, max_chars: usize) -> String {
-    if s.chars().count() <= max_chars {
-        s.to_string()
-    } else {
-        let truncated: String = s.chars().take(max_chars).collect();
-        format!("{}...", truncated)
-    }
 }

@@ -3,6 +3,7 @@ mod consumer;
 pub mod db;
 pub mod error;
 pub mod templates;
+mod telemetry;
 use config::Config;
 use dotenv::dotenv;
 use error::NotificationError;
@@ -28,12 +29,9 @@ pub struct AppState {
 
 #[tokio::main]
 async fn main() -> Result<(), NotificationError> {
-    tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer())
-        .init();
     dotenv().ok();
-
     let config = Config::from_env();
+    telemetry::init_telemetry("email-service", &config.otlp_endpoint);
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -136,6 +134,9 @@ async fn main() -> Result<(), NotificationError> {
     });
 
     consumer::consumer::start_consumer(state).await?;
+    
+    telemetry::shutdown_telemetry();
+    
     Ok(())
 }
 

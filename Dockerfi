@@ -1,0 +1,46 @@
+FROM rust:1.75-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy workspace files
+COPY Cargo.toml Cargo.lock ./
+COPY shared/Cargo.toml shared/
+COPY auth-service/Cargo.toml auth-service/
+
+# Fake source files for dependency caching
+RUN mkdir -p shared/src && echo "" > shared/src/lib.rs
+RUN mkdir -p auth-service/src && echo "fn main() {}" > auth-service/src/main.rs
+
+# Build dependencies only (cached layer)
+RUN cargo build --release -p auth-service 2>/dev/null || true
+RUN rm -f auth-service/src/main.rs
+
+# Copy real source
+COPY shared/src shared/src
+COPY auth-service/src auth-service/src
+
+# Build real binary
+RUN touch auth-service/src/main.rs && \
+    cargo build --release -p auth-service
+
+# Production image
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    libssl3 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY --from=builder /app/target/release/auth-service .
+
+EXPOSE 3001
+
+CMD ["./auth-service"]

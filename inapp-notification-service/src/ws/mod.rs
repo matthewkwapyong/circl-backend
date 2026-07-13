@@ -58,8 +58,14 @@ pub async fn ws_token_handler(
 pub async fn ws_handler(
     State(state): State<Arc<AppState>>,
     Query(query): Query<WsQuery>,
+    headers: axum::http::HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<impl IntoResponse, InappError> {
+    println!("inapp_ws_handler: token={}", query.token);
+    let user_id = headers
+        .get("x-user-id")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     let mut redis = state.redis.clone();
     let user = redis
         .get::<String, String>(query.token)
@@ -90,6 +96,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, user_id: String)
 
     tracing::info!(user_id = %user_id, "WebSocket connected");
 
+   
     // write task — sends messages from channel to WebSocket client
     let write_task = tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {

@@ -27,7 +27,7 @@ pub fn routes(state: Arc<AppState>) -> Router {
             Method::DELETE,
             Method::PATCH,
         ])
-        .allow_origin("http://localhost:4000".parse::<HeaderValue>().unwrap())
+        .allow_origin(state.config.frontend_url.parse::<HeaderValue>().unwrap())
         .allow_headers([AUTHORIZATION, CONTENT_TYPE])
         .allow_credentials(true);
     Router::new()
@@ -42,11 +42,11 @@ pub fn routes(state: Arc<AppState>) -> Router {
             post(notifications::mark_all_read),
         )
         .route("/ws-token", get(ws::ws_token_handler))
-        .route("/ws", get(ws::ws_handler))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::jwt_middleware,
         ))
+        .route("/ws", get(ws::ws_handler))
         .route("/health", get(health_handler))
         .with_state(state)
         .layer(cors_layer)

@@ -14,13 +14,13 @@ const PUBLIC_ROUTES: &[&'static str] = &[
     "/auth/password-reset/request",
     "/auth/password-reset/confirm",
     "/auth/oauth/google",
-    "/auth/oauth/callback",
+    "/auth/oauth/google/callback",
     "/webhooks/paystack",
     "/health",
     "/health/services",
 ];
 fn is_public(path: &str) -> bool {
-    if PUBLIC_ROUTES.iter().any(|r| *r == path) {
+    if PUBLIC_ROUTES.iter().any(|r| *&r.starts_with(path)) {
         return true;
     }
 
@@ -44,11 +44,12 @@ pub struct Claims {
     pub iat: usize,
 }
 pub async fn auth_middleware(
-	State(state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     mut request: Request<Body>,
     next: Next,
 ) -> Result<Response, GatewayError> {
     let path = request.uri().path();
+
     if is_public(&path) {
         return Ok(next.run(request).await);
     }

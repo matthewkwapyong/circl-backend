@@ -43,7 +43,7 @@ pub enum InAppEvent {
         actor_username: String,
         post_id: String,
         post_title: String,
-        community_id: String,
+        community_slug: String,
         recipient_id: String,       // post author
     },
     
@@ -56,7 +56,7 @@ pub enum InAppEvent {
         post_title: String,
         comment_id: String,
         comment_preview: String,    // first 100 chars of comment
-        community_id: String,
+        community_slug: String,
         recipient_id: String,       // post author
     },
     
@@ -69,7 +69,7 @@ pub enum InAppEvent {
         comment_preview: String,    // first 100 chars of reply
         parent_comment_id: String,  // comment being replied to
         post_id: String,
-        community_id: String,
+        community_slug: String,
         recipient_id: String,       // parent comment author
     },
     
@@ -81,7 +81,7 @@ pub enum InAppEvent {
         comment_id: String,
         comment_preview: String,    // first 100 chars of comment
         post_id: String,
-        community_id: String,
+        community_slug: String,
         recipient_id: String,       // comment author
     },
     

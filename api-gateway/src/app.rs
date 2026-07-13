@@ -45,6 +45,7 @@ pub fn build_app(state: Arc<AppState>) -> Router {
         .layer(
             ServiceBuilder::new()
                 .layer(TraceLayer::new_for_http())
+                .layer(cors)
                 .layer(axum_middleware::from_fn_with_state(
                     Arc::clone(&state),
                     request_id::request_id_middleware,
@@ -57,7 +58,6 @@ pub fn build_app(state: Arc<AppState>) -> Router {
                     Arc::clone(&state),
                     audit::audit_middleware,
                 ))
-                .layer(cors),
         )
         .with_state(state)
 }

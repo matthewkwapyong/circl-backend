@@ -3,12 +3,12 @@ use crate::proxy::client::{forward_request, resolve_target_url};
 use crate::state::AppState;
 use axum::{
     body::{Body, to_bytes},
-    extract::{State, Request},
+    extract::{Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use std::sync::Arc;
 use futures_util::StreamExt;
+use std::sync::Arc;
 
 pub async fn proxy_handler(
     State(state): State<Arc<AppState>>,
@@ -20,10 +20,7 @@ pub async fn proxy_handler(
     let headers = req.headers().clone();
 
     // extract user_id injected by auth middleware
-    let user_id = req
-        .extensions()
-        .get::<String>()
-        .cloned();
+    let user_id = req.extensions().get::<String>().cloned();
 
     // extract request_id injected by request_id middleware
     let request_id = headers
@@ -43,16 +40,11 @@ pub async fn proxy_handler(
     };
 
     // resolve target service URL
-    let target_url = resolve_target_url(
-        &path,
-        query.as_deref(),
-        &state.config,
-    )
-    .ok_or_else(|| {
-        tracing::warn!(path = %path, "No service found for path");
-        GatewayError::NotFound
-    })?;
-
+    let target_url =
+        resolve_target_url(&path, query.as_deref(), &state.config).ok_or_else(|| {
+            tracing::warn!(path = %path, "No service found for path");
+            GatewayError::NotFound
+        })?;
     // read body
     let body = to_bytes(req.into_body(), usize::MAX)
         .await
@@ -102,17 +94,15 @@ pub async fn health_handler() -> impl IntoResponse {
     }))
 }
 
-pub async fn health_services_handler(
-    State(state): State<Arc<AppState>>,
-) -> impl IntoResponse {
+pub async fn health_services_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let services = [
         ("auth", &state.config.auth_service_url),
+        ("user", &state.config.auth_service_url),
         ("community", &state.config.community_service_url),
         ("subscription", &state.config.subscription_service_url),
         ("inapp", &state.config.inapp_service_url),
         ("wallet", &state.config.wallet_service_url),
     ];
-    
 
     let mut results = serde_json::Map::new();
     results.insert("gateway".to_string(), serde_json::json!("ok"));
@@ -127,7 +117,13 @@ pub async fn health_services_handler(
                 .timeout(std::time::Duration::from_secs(3))
                 .send()
                 .await
-                .map(|r| if r.status().is_success() { "ok" } else { "degraded" })
+                .map(|r| {
+                    if r.status().is_success() {
+                        "ok"
+                    } else {
+                        "degraded"
+                    }
+                })
                 .unwrap_or("unreachable");
             (name, status)
         }

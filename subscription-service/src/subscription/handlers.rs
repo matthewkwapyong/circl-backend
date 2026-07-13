@@ -12,6 +12,16 @@ use axum::{
 use shared;
 
 use std::sync::Arc;
+
+struct HeaderExtractor<'a>(&'a axum::http::HeaderMap);
+impl<'a> opentelemetry::propagation::Extractor for HeaderExtractor<'a> {
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(|v| v.to_str().ok())
+    }
+    fn keys(&self) -> Vec<&str> {
+        self.0.keys().map(|k| k.as_str()).collect()
+    }
+}
 async fn get_owner(
     client: &reqwest::Client,
     community_id: &str,
@@ -45,19 +55,22 @@ async fn get_owner(
     Ok(owner_id)
 }
 
+#[tracing::instrument(skip(state, claims, headers, body))]
 pub async fn initiate_subscription(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
+    headers: axum::http::HeaderMap,
     Json(body): Json<IntitiateTransaction>,
 ) -> Result<Json<TransactionResponseData>, SubscriptionError> {
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+    let parent_cx = opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.extract(&HeaderExtractor(&headers))
+    });
+    tracing::Span::current().set_parent(parent_cx);
     let IntitiateTransaction { community_id } = body;
-    let mut tx = state
-        .db
-        .begin()
-        .await
-        .map_err(|_| SubscriptionError::Internal)?;
     let client = reqwest::Client::new();
 
+    // 1. Fetch or create Paystack customer data directly on state.db (no tx open)
     let customer = sqlx::query_as!(
         PaystackCustomerData,
         "SELECT * FROM subscription.customers WHERE user_id = $1",
@@ -69,12 +82,12 @@ pub async fn initiate_subscription(
         tracing::error!(error=%err,"Failed to fetch customer");
         SubscriptionError::Internal
     })?;
-    // let customer:Option<>
+
     let customer = if let Some(customer) = customer {
         customer
     } else {
         let customer = paystack::client::PaystackClient::create_paystack_customer(
-            client,
+            client.clone(),
             &state.config.paystack_secret_key,
             &claims.sub.clone(),
             &state.config.auth_service_url.clone(),
@@ -85,16 +98,25 @@ pub async fn initiate_subscription(
             tracing::error!(error=%err,"Failed to create paystack customer");
             SubscriptionError::Internal
         })?;
-        let customer = sqlx::query_as!(PaystackCustomerData,"INSERT INTO subscription.customers (user_id, paystack_customer_id, paystack_customer_code) VALUES ($1, $2, $3) RETURNING *", &claims.sub, &format!("{}",	customer.data.id), customer.data.customer_code)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|err| {
-                tracing::error!(error=%err,"Failed to save customer");
-                SubscriptionError::Internal
-            })?;
+        
+        let customer = sqlx::query_as!(
+            PaystackCustomerData,
+            "INSERT INTO subscription.customers (user_id, paystack_customer_id, paystack_customer_code)
+             VALUES ($1, $2, $3) RETURNING *",
+            &claims.sub,
+            &format!("{}", customer.data.id),
+            customer.data.customer_code
+        )
+        .fetch_one(&state.db)
+        .await
+        .map_err(|err| {
+            tracing::error!(error=%err,"Failed to save customer");
+            SubscriptionError::Internal
+        })?;
         customer
     };
 
+    // 2. Fetch community plan
     let get_plan = db::get_community_plan(&state.db, &community_id).await?;
 
     let Some(plan) = get_plan else {
@@ -103,9 +125,10 @@ pub async fn initiate_subscription(
     if plan.is_active == false {
         return Err(SubscriptionError::Forbidden);
     }
+
+    // 3. Check existing subscription
     let check_subscription =
         db::check_if_user_is_subscribed(&state.db, &community_id, &claims.sub, &plan.id).await?;
-    let client = reqwest::Client::new();
 
     if let Some(sub) = check_subscription {
         if sub.status == "active" {
@@ -157,9 +180,7 @@ pub async fn initiate_subscription(
         }
     };
 
-    // if check_subscription.is_some() {
-    //     return Err(SubscriptionError::Forbidden);
-    // }
+    // 4. Retrieve user & initialize transaction
     let user = subscription_shared::get_user_auth_service(
         &client,
         &state.config.auth_service_url,
@@ -188,6 +209,13 @@ pub async fn initiate_subscription(
         return Err(SubscriptionError::Internal);
     }
     let now = chrono::Utc::now().naive_utc();
+
+    // 5. Open short DB transaction to save subscription and invoices (Fix 10)
+    let mut tx = state
+        .db
+        .begin()
+        .await
+        .map_err(|_| SubscriptionError::Internal)?;
 
     let exists = sqlx::query_as!(
         Subscription,
@@ -391,24 +419,26 @@ pub async fn cancel_subscription(
         return Err(SubscriptionError::Conflict);
     }
 
-    if let (Some(code), Some(token)) = (
+    let (Some(code), Some(token)) = (
         sub.paystack_subscription_code.clone(),
         sub.paystack_email_token.clone(),
-    ) {
-        let client = reqwest::Client::new();
-        paystack::client::PaystackClient::disable_subscription(
-            client,
-            &state.config.paystack_secret_key,
-            code,
-            token,
-        )
-        .await?;
-    } else {
-        tracing::warn!(
-            "Subscription {} is active but missing paystack codes",
+    ) else {
+        tracing::error!(
+            "Cannot cancel subscription {}: missing paystack codes",
             sub.id
         );
-    }
+        return Err(SubscriptionError::Internal);
+    };
+
+    let client = reqwest::Client::new();
+    paystack::client::PaystackClient::disable_subscription(
+        client,
+        &state.config.paystack_secret_key,
+        code,
+        token,
+    )
+    .await?;
+
 
     let updated_sub = sqlx::query_as!(
         Subscription,
@@ -424,6 +454,19 @@ pub async fn cancel_subscription(
     .await
     .map_err(|e| {
         tracing::error!(error=%e, "Failed to update subscription");
+        SubscriptionError::Internal
+    })?;
+
+    sqlx::query!(
+        "UPDATE subscription.member_access SET has_access = false
+         WHERE user_id = $1 AND community_id = $2",
+        sub.user_id,
+        sub.community_id
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| {
+        tracing::error!(error=%e, "Failed to revoke member access on cancel");
         SubscriptionError::Internal
     })?;
 
@@ -569,24 +612,26 @@ pub async fn cancel_subscription_internal(
     })?
     .ok_or(SubscriptionError::NotFound)?;
 
-    if let (Some(code), Some(token)) = (
+    let (Some(code), Some(token)) = (
         sub.paystack_subscription_code.clone(),
         sub.paystack_email_token.clone(),
-    ) {
-        let client = reqwest::Client::new();
-        paystack::client::PaystackClient::disable_subscription(
-            client,
-            &state.config.paystack_secret_key,
-            code,
-            token,
-        )
-        .await?;
-    } else {
-        tracing::warn!(
-            "Subscription {} is active but missing paystack codes",
+    ) else {
+        tracing::error!(
+            "Cannot cancel subscription {}: missing paystack codes",
             sub.id
         );
-    }
+        return Err(SubscriptionError::Internal);
+    };
+
+    let client = reqwest::Client::new();
+    paystack::client::PaystackClient::disable_subscription(
+        client,
+        &state.config.paystack_secret_key,
+        code,
+        token,
+    )
+    .await?;
+
 
     let updated_sub = sqlx::query_as!(
         Subscription,
@@ -602,6 +647,19 @@ pub async fn cancel_subscription_internal(
     .await
     .map_err(|e| {
         tracing::error!(error=%e, "Failed to update subscription");
+        SubscriptionError::Internal
+    })?;
+
+    sqlx::query!(
+        "UPDATE subscription.member_access SET has_access = false
+         WHERE user_id = $1 AND community_id = $2",
+        payload.user_id,
+        payload.community_id
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| {
+        tracing::error!(error=%e, "Failed to revoke member access on cancel");
         SubscriptionError::Internal
     })?;
 
@@ -665,3 +723,27 @@ pub async fn cancel_subscription_internal(
 
     Ok(Json(updated_sub))
 }
+
+pub async fn verify_payment_status(
+    State(state): State<Arc<AppState>>,
+    Path(reference): Path<String>,
+) -> Result<Json<serde_json::Value>, SubscriptionError> {
+    let invoice = sqlx::query!(
+        "SELECT status FROM subscription.invoices WHERE paystack_reference = $1",
+        reference
+    )
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error=%e, "Failed to query invoice status");
+        SubscriptionError::Internal
+    })?;
+
+    let status = match invoice {
+        Some(inv) => inv.status,
+        None => "not_found".to_string(),
+    };
+
+    Ok(Json(serde_json::json!({ "status": status })))
+}
+

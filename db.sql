@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   username TEXT UNIQUE,
   email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  has_profile_picture BOOLEAN NOT NULL DEFAULT FALSE,
   password_hash TEXT,
   status TEXT NOT NULL DEFAULT 'active'
     CHECK (status IN ('active','suspended')),

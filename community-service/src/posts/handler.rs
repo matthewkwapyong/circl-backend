@@ -630,13 +630,13 @@ pub async fn like_post(
         )
         .await?;
 
-        let event = shared::events::AppEvent::PostLiked {
+        let event = shared::inapp_events::InAppEvent::PostLiked {
             event_id: cuid2(),
             actor_id: claims.sub.clone(),
             actor_username: actor.username,
             post_id: post_id.clone(),
             post_title: post.title.unwrap_or_default(),
-            community_id: community.id.clone(),
+            community_slug: community.slug.clone(),
             recipient_id: post.author_id.clone(),
         };
 
@@ -720,7 +720,7 @@ pub async fn create_comment(
 
     if is_reply {
         if let Some(parent) = parent_comment {
-            let event = shared::events::AppEvent::CommentReplied {
+            let event = shared::inapp_events::InAppEvent::CommentReplied {
                 event_id: cuid2(),
                 actor_id: claims.sub.clone(),
                 actor_username: actor.username,
@@ -728,7 +728,7 @@ pub async fn create_comment(
                 comment_preview,
                 parent_comment_id: parent.id.clone(),
                 post_id: post_id.clone(),
-                community_id: community.id.clone(),
+                community_slug: community.slug.clone(),
                 recipient_id: parent.author_id.clone(),
             };
             let _ = state
@@ -745,7 +745,7 @@ pub async fn create_comment(
                 .await;
         }
     } else {
-        let event = shared::events::AppEvent::PostCommented {
+        let event = shared::inapp_events::InAppEvent::PostCommented {
             event_id: cuid2(),
             actor_id: claims.sub.clone(),
             actor_username: actor.username,
@@ -753,7 +753,7 @@ pub async fn create_comment(
             post_title: post.title.unwrap_or_default(),
             comment_id: new_comment.id.clone(),
             comment_preview,
-            community_id: community.id.clone(),
+            community_slug: community.slug.clone(),
             recipient_id: post.author_id.clone(),
         };
         let _ = state
@@ -968,14 +968,14 @@ pub async fn like_comment(
         .await?;
 
         let comment_preview = comment.body.chars().take(100).collect::<String>();
-        let event = shared::events::AppEvent::CommentLiked {
+        let event = shared::inapp_events::InAppEvent::CommentLiked {
             event_id: cuid2(),
             actor_id: claims.sub.clone(),
             actor_username: actor.username,
             comment_id: comment_id.clone(),
             comment_preview,
             post_id: post_id.clone(),
-            community_id: community.id.clone(),
+            community_slug: community.slug.clone(),
             recipient_id: comment.author_id.clone(),
         };
 
@@ -1057,3 +1057,83 @@ pub async fn delete_comment(
     }
     Ok(())
 }
+
+#[derive(serde::Deserialize)]
+pub struct FeedQueryParams {
+    pub cursor: Option<String>,
+    pub limit: Option<i64>,
+    pub sort: Option<String>,
+}
+
+pub async fn get_feed_posts(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+    Query(params): Query<FeedQueryParams>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let sort = params.sort.clone().unwrap_or_else(|| "new".to_string());
+    let pagination = pagination::PaginationParams {
+        cursor: params.cursor.clone(),
+        limit: params.limit,
+        direction: None,
+    };
+
+    let mut posts = db::get_feed_posts(&state.db, &claims.sub, &sort, pagination).await?;
+
+    let user_ids: Vec<String> = posts
+        .iter()
+        .filter(|p| p.author.is_none())
+        .map(|p| p.author_id.clone())
+        .collect();
+
+    if user_ids.is_empty() {
+        let next_cursor = if sort == "top" {
+            posts.last().map(|m| format!("{}_{}", m.likes, m.created_at.to_string()))
+        } else {
+            posts.last().map(|m| m.created_at.to_string())
+        };
+
+        let res = pagination::PaginatedResponse {
+            data: posts,
+            next_cursor,
+        };
+        return Ok(Json(res));
+    }
+
+    let users = get_batch_users(
+        user_ids,
+        &state.config.auth_service_url,
+        &state.config.internal_secret,
+    )
+    .await?;
+
+    crate::community_shared::users::cache_users(&users, &state.db).await?;
+
+    let users_map = users
+        .iter()
+        .map(|e| (e.id.clone(), e.username.clone()))
+        .collect::<std::collections::HashMap<_, _>>();
+
+    for post in posts.iter_mut() {
+        if post.author.is_none() {
+            if let Some(username) = users_map.get(&post.author_id) {
+                post.author = Some(sqlx::types::Json(User {
+                    id: post.author_id.clone(),
+                    username: username.clone(),
+                }));
+            }
+        }
+    }
+
+    let next_cursor = if sort == "top" {
+        posts.last().map(|m| format!("{}_{}", m.likes, m.created_at.to_string()))
+    } else {
+        posts.last().map(|m| m.created_at.to_string())
+    };
+
+    let res = pagination::PaginatedResponse {
+        data: posts,
+        next_cursor,
+    };
+    Ok(Json(res))
+}
+

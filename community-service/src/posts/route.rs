@@ -12,6 +12,10 @@ use std::sync::Arc;
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route(
+            "/feed",
+            get(handler::get_feed_posts),
+        )
+        .route(
             "/{community_slug}/{post_id}/comments/{comment_id}/vote/{action}",
             post(handler::like_comment),
         )

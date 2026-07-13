@@ -17,7 +17,7 @@ use tower_http::cors::CorsLayer;
 pub fn app_router(state: Arc<AppState>) -> Router {
 	let cors_layer = CorsLayer::new()
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE,Method::PATCH])
-        .allow_origin("http://localhost:4000".parse::<HeaderValue>().unwrap())
+        .allow_origin(state.config.frontend_url.parse::<HeaderValue>().unwrap())
         .allow_headers([AUTHORIZATION, CONTENT_TYPE])
         .allow_credentials(true);
 

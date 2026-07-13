@@ -12,12 +12,31 @@ use reqwest::{self, StatusCode};
 use shared::events::AppEvent;
 use shared::inapp_events::InAppEvent;
 use std::sync::Arc;
+
+struct HeaderExtractor<'a>(&'a axum::http::HeaderMap);
+impl<'a> opentelemetry::propagation::Extractor for HeaderExtractor<'a> {
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(|v| v.to_str().ok())
+    }
+    fn keys(&self) -> Vec<&str> {
+        self.0.keys().map(|k| k.as_str()).collect()
+    }
+}
+
+#[tracing::instrument(skip(state, claims, headers, form))]
 pub async fn create_commmunity(
     State(state): State<Arc<AppState>>,
     Extension(claims): Extension<Claims>,
+    headers: axum::http::HeaderMap,
     form: CreateCommunity,
     // Json(body): Json<CreateCommunity>,
 ) -> Result<impl IntoResponse, CommunityError> {
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+    let parent_cx = opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.extract(&HeaderExtractor(&headers))
+    });
+    tracing::Span::current().set_parent(parent_cx);
+
     let client = reqwest::Client::new();
 
     let user = verify_user_exists(
@@ -1087,3 +1106,19 @@ pub async fn verify_community_owner(
 
     Ok(Json(serde_json::json!({ "id": community.id })))
 }
+
+pub async fn get_suggested_communities(
+    State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let communities = db::get_suggested_communities(&state.db, &claims.sub, 5).await?;
+    Ok(Json(communities))
+}
+
+pub async fn get_active_communities(
+    State(state): State<Arc<AppState>>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let communities = db::get_active_communities(&state.db, 5).await?;
+    Ok(Json(communities))
+}
+

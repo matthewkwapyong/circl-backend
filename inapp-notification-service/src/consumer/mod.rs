@@ -1,5 +1,5 @@
 pub mod handlers;
-
+pub mod dto;
 use crate::error::InappError;
 use crate::state::AppState;
 use futures_util::StreamExt;

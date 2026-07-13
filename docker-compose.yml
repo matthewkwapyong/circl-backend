@@ -1,17 +1,205 @@
+# services:
+#   rabbitmq:
+#     image: rabbitmq:management
+#     ports:
+#       - "5672:5672"  # RabbitMQ port
+#       - "15672:15672"  # RabbitMQ management port
+#     volumes:
+#       - rabbitmq-data:/var/lib/rabbitmq
+#     healthcheck:
+#       test: ["CMD", "rabbitmqctl", "status"]
+#       interval: 30s
+#       timeout: 10s
+#       retries: 3
+
+# volumes:
+#   rabbitmq-data:
+#     driver: local
+#
+
+# version of compose syntax
+
 services:
+  # ── Infrastructure ─────────────────────────
+
+  # postgres:
+  #   image: postgres:16          # use official postgres image
+  #   restart: unless-stopped     # restart if it crashes
+  #   environment:
+  #     POSTGRES_USER: postgres
+  #     POSTGRES_PASSWORD: password
+  #     POSTGRES_DB: app_db
+  #   ports:
+  #     - "5432:5432"             # host:container port mapping
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data  # persist data
+  #   healthcheck:                # how to know if postgres is ready
+  #     test: ["CMD-SHELL", "pg_isready -U postgres"]
+  #     interval: 5s
+  #     timeout: 5s
+  #     retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   rabbitmq:
     image: rabbitmq:management
     ports:
       - "5672:5672"  # RabbitMQ port
       - "15672:15672"  # RabbitMQ management port
     volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
+      - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmqctl", "status"]
       interval: 30s
       timeout: 10s
       retries: 3
 
+
+  # ── Services ───────────────────────────────
+
+  api-gateway:
+    build:
+      context: .                # build from project root
+      dockerfile: api-gateway/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"             # only gateway is exposed
+    env_file:
+      - api-gateway/.env        # load env vars from file
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:3001
+      COMMUNITY_SERVICE_URL: http://community-service:3002
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:3003
+      INAPP_SERVICE_URL: http://inapp-notification-service:3004
+      WALLET_SERVICE_URL: http://wallet-service:3005
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - auth-service/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:password@postgres:5432/app_db
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+
+  community-service:
+    build:
+      context: .
+      dockerfile: community-service/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - community-service/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:password@postgres:5432/app_db
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+
+  subscription-service:
+    build:
+      context: .
+      dockerfile: subscription-service/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - subscription-service/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:password@postgres:5432/app_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+
+  email-service:
+    build:
+      context: .
+      dockerfile: email-service/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - email-service/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:password@postgres:5432/app_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+
+  inapp-notification-service:
+    build:
+      context: .
+      dockerfile: inapp-notification-service/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - inapp-notification-service/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:password@postgres:5432/app_db
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+
+  wallet-service:
+    build:
+      context: .
+      dockerfile: wallet-service/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - wallet-service/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:password@postgres:5432/app_db
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+
+# ── Volumes ─────────────────────────────────
+# named volumes persist data between container restarts
+
 volumes:
-  rabbitmq-data:
-    driver: local
+  redis_data:
+  rabbitmq_data:

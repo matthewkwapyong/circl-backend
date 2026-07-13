@@ -12,6 +12,7 @@ pub struct Config {
     pub paystack_public_key: String,
     pub paystack_secret_key: String,
     pub paystack_url: String,
+    pub otlp_endpoint: String,
 }
 
 impl Config {
@@ -32,6 +33,8 @@ impl Config {
             community_service_url: std::env::var("COMMUNITY_SERVICE_URL").expect("COMMUNITY_SERVICE_URL missing"),
             rabbitmq_url: std::env::var("RABBITMQ_URL").expect("RABBITMQ_URL missing"),
             env: std::env::var("APP_ENV").unwrap_or_else(|_| "development".to_string()),
+            otlp_endpoint: std::env::var("OTLP_ENDPOINT")
+                .unwrap_or_else(|_| "http://localhost:4317".to_string()),
         }
     }
 }

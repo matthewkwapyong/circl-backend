@@ -47,17 +47,58 @@ pub async fn handle_paystack_webhook(
     let event_type = event["event"].as_str().unwrap_or_default();
     let reference = event["data"]["reference"].as_str().unwrap_or_default();
 
-    if !reference.is_empty() {
-        let processed = sqlx::query(
-            "SELECT paystack_reference FROM subscription.processed_webhook_events WHERE paystack_reference = $1"
+    let idempotency_key = match event_type {
+        "subscription.create" => {
+            let code = event["data"]["subscription_code"]
+                .as_str()
+                .unwrap_or_default();
+            if code.is_empty() {
+                "".to_string()
+            } else {
+                format!("sub_create:{}", code)
+            }
+        }
+        "subscription.disable" => {
+            let code = event["data"]["subscription_code"]
+                .as_str()
+                .unwrap_or_default();
+            if code.is_empty() {
+                "".to_string()
+            } else {
+                format!("sub_disable:{}", code)
+            }
+        }
+        "invoice.payment_failed" => {
+            let code = event["data"]["subscription"]["subscription_code"]
+                .as_str()
+                .unwrap_or_default();
+            let invoice_code = event["data"]["invoice_code"].as_str().unwrap_or_default();
+            if invoice_code.is_empty() {
+                "".to_string()
+            } else {
+                format!("payment_failed:{}:{}", code, invoice_code)
+            }
+        }
+        _ => {
+            if reference.is_empty() {
+                "".to_string()
+            } else {
+                reference.to_string()
+            }
+        }
+    };
+
+    if !idempotency_key.is_empty() {
+        let processed = sqlx::query!(
+            "SELECT paystack_reference FROM subscription.processed_webhook_events WHERE paystack_reference = $1",
+            idempotency_key
         )
-        .bind(reference)
         .fetch_optional(&state.db)
         .await
         .unwrap_or(None);
 
         if processed.is_some() {
-            tracing::info!("Webhook event {} already processed", reference);
+            tracing::info!("Webhook event {} already processed", idempotency_key);
             return Ok(StatusCode::OK);
         }
     }
@@ -75,11 +116,11 @@ pub async fn handle_paystack_webhook(
         }
     }
 
-    if !reference.is_empty() {
-        let _ = sqlx::query(
+    if !idempotency_key.is_empty() {
+        let _ = sqlx::query!(
             "INSERT INTO subscription.processed_webhook_events (paystack_reference) VALUES ($1)",
+            idempotency_key
         )
-        .bind(reference)
         .execute(&state.db)
         .await;
     }
@@ -225,10 +266,13 @@ async fn handle_charge_success(
     )
     .await;
     let Ok(community) = community else {
-        tracing::error!("Failed to fetch community data, {:?} \n reference:{}",&sub,reference);
+        tracing::error!(
+            "Failed to fetch community data, {:?} \n reference:{}",
+            &sub,
+            reference
+        );
         return Err(SubscriptionError::Internal);
     };
-
 
     let app_event = shared::events::AppEvent::SubscriptionActivated {
         event_id: cuid::cuid2(),
@@ -254,28 +298,28 @@ async fn handle_charge_success(
                 .with_delivery_mode(2),
         )
         .await;
-    let event = shared::events::AppEvent::SubscriptionChargeSuccess {
-        event_id: cuid::cuid2(),
-        subscription_id: sub.id.clone(),
-        community_id: sub.community_id.clone(),
-        owner_id: community.owner_id.clone(),
-        user_id: sub.user_id.clone(),
-        amount: amount.to_string(),
-        currency: "NGN".to_string(),
-        paystack_reference: reference.to_string(),
-    };
-    let _ = state
-        .amqp
-        .basic_publish(
-            "app.events",
-            "payment.subscription_charge_success",
-            lapin::options::BasicPublishOptions::default(),
-            serde_json::to_vec(&event).unwrap().as_ref(),
-            lapin::BasicProperties::default()
-                .with_content_type("application/json".into())
-                .with_delivery_mode(2),
-        )
-        .await;
+    // let event = shared::events::AppEvent::SubscriptionChargeSuccess {
+    //     event_id: cuid::cuid2(),
+    //     subscription_id: sub.id.clone(),
+    //     community_id: sub.community_id.clone(),
+    //     owner_id: community.owner_id.clone(),
+    //     user_id: sub.user_id.clone(),
+    //     amount: amount.to_string(),
+    //     currency: "NGN".to_string(),
+    //     paystack_reference: reference.to_string(),
+    // };
+    // let _ = state
+    //     .amqp
+    //     .basic_publish(
+    //         "app.events",
+    //         "payment.subscription_charge_success",
+    //         lapin::options::BasicPublishOptions::default(),
+    //         serde_json::to_vec(&event).unwrap().as_ref(),
+    //         lapin::BasicProperties::default()
+    //             .with_content_type("application/json".into())
+    //             .with_delivery_mode(2),
+    //     )
+    //     .await;
 
     Ok(())
 }
@@ -373,7 +417,7 @@ async fn handle_subscription_disable(
             event_id: cuid::cuid2(),
             user_id: sub.user_id.clone(),
             email: user_email,
-            community_id: "Community".to_string(),
+            community_id: sub.community_id.clone(),
             community_name: community.name.clone(),
             access_until: sub
                 .current_period_end
@@ -424,6 +468,16 @@ async fn handle_invoice_payment_failed(
         sqlx::query!(
             "UPDATE subscription.subscriptions SET status = 'past_due' WHERE id = $1",
             sub.id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| SubscriptionError::Internal)?;
+
+        sqlx::query!(
+            "UPDATE subscription.member_access SET has_access = false
+             WHERE user_id = $1 AND community_id = $2",
+            sub.user_id,
+            sub.community_id
         )
         .execute(&mut *tx)
         .await

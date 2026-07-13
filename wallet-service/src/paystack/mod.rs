@@ -221,3 +221,62 @@ pub async fn initiate_transfer(
         None => Err("Transfer response status was true but data was missing".to_string()),
     }
 }
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PaystackBank {
+    pub name: String,
+    pub code: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PaystackBankResponse {
+    pub status: bool,
+    pub message: String,
+    pub data: Option<Vec<PaystackBank>>,
+}
+
+pub async fn list_banks(
+    client: &Client,
+    paystack_url: &str,
+    secret_key: &str,
+) -> Result<Vec<PaystackBank>, String> {
+    let url = format!("{}/bank?currency=NGN", paystack_url.trim_end_matches('/'));
+
+    let mut headers = HeaderMap::new();
+    let auth_value = format!("Bearer {}", secret_key);
+    let mut auth_header = HeaderValue::from_str(&auth_value)
+        .map_err(|e| format!("Invalid auth header: {}", e))?;
+    auth_header.set_sensitive(true);
+    headers.insert(AUTHORIZATION, auth_header);
+
+    let response = client
+        .get(&url)
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_body = match response.text().await {
+            Ok(t) => t,
+            Err(_) => String::new(),
+        };
+        return Err(format!("Paystack list_banks failed with status {}: {}", status, error_body));
+    }
+
+    let paystack_resp: PaystackBankResponse = response
+        .json::<PaystackBankResponse>()
+        .await
+        .map_err(|e| format!("Failed to parse JSON response: {}", e))?;
+
+    if !paystack_resp.status {
+        return Err(paystack_resp.message);
+    }
+
+    match paystack_resp.data {
+        Some(data) => Ok(data),
+        None => Err("Bank response status was true but data was missing".to_string()),
+    }
+}
+

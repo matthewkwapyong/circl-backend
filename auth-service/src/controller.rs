@@ -42,11 +42,29 @@ pub fn store_state(state: String) {
 pub fn consume_state(state: &str) -> bool {
     OAUTH_STATE_STORE.lock().unwrap().remove(state)
 }
+
+struct HeaderExtractor<'a>(&'a axum::http::HeaderMap);
+impl<'a> opentelemetry::propagation::Extractor for HeaderExtractor<'a> {
+    fn get(&self, key: &str) -> Option<&str> {
+        self.0.get(key).and_then(|v| v.to_str().ok())
+    }
+    fn keys(&self) -> Vec<&str> {
+        self.0.keys().map(|k| k.as_str()).collect()
+    }
+}
+
+#[tracing::instrument(skip(state, headers, body))]
 pub async fn create_user(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     extract::Json(body): Json<dto::RegisterRequest>,
 ) -> Result<impl IntoResponse, AuthError> {
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+    let parent_cx = opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.extract(&HeaderExtractor(&headers))
+    });
+    tracing::Span::current().set_parent(parent_cx);
+
     let mut transaction = state.db.begin().await.map_err(|_| AuthError::Internal)?;
     let device = fingerprint::extract_device_info(headers, state.config.trust_proxy);
     let password_hash = task::spawn_blocking(move || hash(&body.password, 12))
@@ -60,6 +78,7 @@ pub async fn create_user(
         lastname: Some(body.lastname),
         username: None,
         email: body.email,
+        has_profile_picture: false,
         status: String::from("active"),
         email_verified: false,
         password_hash: password_hash,
@@ -152,11 +171,18 @@ pub async fn verify_email<'a>(
     }
 }
 // Json<Response<'a>>
+#[tracing::instrument(skip(state, headers, body))]
 pub async fn login<'a>(
     State(state): State<Arc<AppState>>,
     headers: axum::http::HeaderMap,
     extract::Json(body): Json<LoginRequest>,
 ) -> Result<impl IntoResponse, AuthError> {
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+    let parent_cx = opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.extract(&HeaderExtractor(&headers))
+    });
+    tracing::Span::current().set_parent(parent_cx);
+
     let device = fingerprint::extract_device_info(headers, state.config.trust_proxy);
     let mut transaction = state.db.begin().await.map_err(|_| AuthError::Internal)?;
     // db::get_user_by_email(&pool, &body.email).await.unwrap();
@@ -220,9 +246,9 @@ pub async fn oauth_login() -> impl IntoResponse {
         .url();
 
     // ⚠️ TEMP: log state (next phase we store it properly)
-    println!("OAuth state: {}", csrf_state.secret());
+    // println!("OAuth state: {}", csrf_state.secret());
     store_state(csrf_state.secret().to_string());
-    println!("{}", auth_url.as_ref());
+    // println!("{}", auth_url.as_ref());
     Redirect::to(auth_url.as_ref())
 }
 
@@ -308,6 +334,7 @@ pub async fn oauth_callback(
                         email: oauth_user_info.email.clone(),
                         password_hash: "".to_string(),
                         username: None,
+                        has_profile_picture: false,
                         status: "active".to_string(),
                         email_verified: true,
                         created_at: chrono::Utc::now().naive_utc(),
@@ -387,7 +414,7 @@ pub async fn verify_refresh(
 
     let old = sqlx::query!(
         r#"
-              	SELECT *
+            SELECT *
               FROM refresh_tokens
               WHERE id = $1 AND user_id = $2
         "#,
@@ -404,7 +431,6 @@ pub async fn verify_refresh(
         AuthError::Internal
     })?
     .ok_or(AuthError::InvalidToken)?;
-
 
     if old.revoked {
         sqlx::query!(

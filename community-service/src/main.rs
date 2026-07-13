@@ -16,6 +16,7 @@ mod middleware;
 mod posts;
 mod state;
 // mod bg_task;
+mod telemetry;
 
 use dotenv::dotenv;
 use error::CommunityError;
@@ -28,20 +29,9 @@ use aws_sdk_s3 as s3;
 
 #[tokio::main]
 async fn main() -> Result<(), axum::Error> {
-    // tracing_subscriber::registry()
-    //     .with(tracing_subscriber::fmt::layer())
-    //     .init();
-    let filter = filter_fn(|metadata| {
-        // Only allow DEBUG and ERROR levels
-        metadata.level() == &tracing::Level::DEBUG || metadata.level() == &tracing::Level::ERROR
-    });
-
-    tracing_subscriber::registry()
-        .with(fmt::layer().with_filter(filter))
-        .init();
-
     dotenv().ok();
     let app_config = config::Config::from_env();
+    telemetry::init_telemetry("community-service", &app_config.otlp_endpoint);
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -136,6 +126,8 @@ async fn main() -> Result<(), axum::Error> {
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8001").await.unwrap();
     axum::serve(listener, app).await.unwrap();
+
+    telemetry::shutdown_telemetry();
 
     Ok(())
 }

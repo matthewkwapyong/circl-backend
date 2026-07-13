@@ -28,6 +28,7 @@ where
         email: rec.email,
         username: rec.username,
         password_hash: rec.password_hash,
+        has_profile_picture:false,
         status: rec.status,
         email_verified: rec.email_verified,
         created_at: rec.created_at,

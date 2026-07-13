@@ -150,11 +150,25 @@ async fn process_subscription_message(
             .await
             .map_err(|_| CommunityError::Internal)?;
         }
-        AppEvent::SubscriptionCancelled { .. } => {
-      
+        AppEvent::SubscriptionCancelled { user_id, community_id, .. } => {
+            sqlx::query!(
+                "DELETE FROM community.members WHERE user_id = $1 AND community_id = $2",
+                user_id,
+                community_id
+            )
+            .execute(&state.db)
+            .await
+            .map_err(|_| CommunityError::Internal)?;
         }
-        AppEvent::SubscriptionPaymentFailed { .. } => {
-            
+        AppEvent::SubscriptionPaymentFailed { user_id, community_id, .. } => {
+            sqlx::query!(
+                "DELETE FROM community.members WHERE user_id = $1 AND community_id = $2",
+                user_id,
+                community_id
+            )
+            .execute(&state.db)
+            .await
+            .map_err(|_| CommunityError::Internal)?;
         }
         _ => {
             // unknown event type — ACK and skip

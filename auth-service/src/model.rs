@@ -9,6 +9,7 @@ pub struct User {
     pub email: String,
     pub password_hash: String,
     pub username: Option<String>,
+    pub has_profile_picture: bool,
     pub status:String,
     pub created_at: chrono::NaiveDateTime,
     pub email_verified: bool,

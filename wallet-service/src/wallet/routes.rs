@@ -22,4 +22,5 @@ pub fn wallet_routes() -> Router<Arc<AppState>> {
             axum::routing::get(handlers::verify_account),
         )
         .route("/withdraw", axum::routing::post(handlers::withdraw))
+        .route("/banks", axum::routing::get(handlers::get_banks))
 }

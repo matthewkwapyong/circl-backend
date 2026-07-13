@@ -491,3 +491,51 @@ pub async fn get_community_images(
     }
     Ok(ids)
 }
+
+pub async fn get_suggested_communities(
+    conn: &PgPool,
+    user_id: &str,
+    limit: i64,
+) -> Result<Vec<model::Community>, CommunityError> {
+    let communities = sqlx::query_as::<_, model::Community>(
+        "SELECT id, owner_id, name, slug, description, avatar_url, banner_url, is_private, is_paid, member_count, created_at, updated_at
+         FROM community.communities
+         WHERE is_deleted = false
+           AND id NOT IN (
+               SELECT community_id FROM community.members WHERE user_id = $1
+           )
+         ORDER BY member_count DESC, created_at DESC
+         LIMIT $2",
+    )
+    .bind(user_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch suggested communities");
+        CommunityError::Internal
+    })?;
+    Ok(communities)
+}
+
+pub async fn get_active_communities(
+    conn: &PgPool,
+    limit: i64,
+) -> Result<Vec<model::Community>, CommunityError> {
+    let communities = sqlx::query_as::<_, model::Community>(
+        "SELECT id, owner_id, name, slug, description, avatar_url, banner_url, is_private, is_paid, member_count, created_at, updated_at
+         FROM community.communities
+         WHERE is_deleted = false
+         ORDER BY member_count DESC, created_at DESC
+         LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch active communities");
+        CommunityError::Internal
+    })?;
+    Ok(communities)
+}
+

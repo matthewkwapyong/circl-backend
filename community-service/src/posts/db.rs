@@ -322,7 +322,16 @@ pub async fn create_comment(
         	WITH inserted AS (
         		INSERT INTO community.comments (id, post_id, author_id, parent_id, body) VALUES ($1, $2, $3, $4, $5) RETURNING *
         	)
-        	SELECT inserted.*,
+        	SELECT 
+         inserted.id as "id!",
+             		inserted.post_id as "post_id!",
+             		inserted.author_id as "author_id!",
+             		inserted.parent_id,
+             		inserted.body as "body!",
+             		inserted.likes as "likes!",
+             		inserted.is_deleted as "is_deleted!",
+             		inserted.created_at as "created_at!",
+             		inserted.updated_at as "updated_at!",
          	(FALSE) AS is_liked,
         	jsonb_build_object(
                'id', u.id,
@@ -339,6 +348,15 @@ pub async fn create_comment(
         );
         CommunityError::Internal
     })?;
+
+    sqlx::query("UPDATE community.posts SET comment_count = comment_count + 1 WHERE id = $1")
+        .bind(post_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to increment comment_count");
+            CommunityError::Internal
+        })?;
 
     tx.commit().await.map_err(|e| {
         tracing::error!(
@@ -400,7 +418,7 @@ pub async fn delete_comment(
         );
         CommunityError::Internal
     })?;
-    sqlx::query!(
+    let result = sqlx::query!(
         "DELETE FROM community.comments WHERE id = $1 and post_id = $2",
         comment_id,
         post_id
@@ -414,6 +432,18 @@ pub async fn delete_comment(
         );
         CommunityError::Internal
     })?;
+    if result.rows_affected() > 0 {
+        sqlx::query(
+            "UPDATE community.posts SET comment_count = GREATEST(comment_count - 1, 0) WHERE id = $1"
+        )
+        .bind(post_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to decrement comment_count");
+            CommunityError::Internal
+        })?;
+    }
 
     tx.commit().await.map_err(|e| {
         tracing::error!(
@@ -623,8 +653,10 @@ pub async fn like_comment(
         CommunityError::Internal
     })?;
     if action == &LikeAction::Like {
-        sqlx::query!(
-            r#"INSERT INTO community.votes (target_id, user_id, target_type, value) VALUES ($1, $2, 'comment', 1)"#,
+        let result = sqlx::query!(
+            r#"INSERT INTO community.votes (target_id, user_id, target_type, value) VALUES ($1, $2, 'comment', 1)
+              ON CONFLICT (target_id, user_id,target_type) DO NOTHING
+            "#,
             comment_id,
             user_id
         )
@@ -637,19 +669,18 @@ pub async fn like_comment(
             );
             CommunityError::Internal
         })?;
-        sqlx::query("UPDATE community.comments SET likes = likes + 1 WHERE id = $1")
-            .bind(comment_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| {
-                tracing::error!(
-                    error = %e,
-                    "Failed to update vote count"
-                );
-                CommunityError::Internal
-            })?;
+        if result.rows_affected() > 0 {
+            sqlx::query("UPDATE community.comments SET likes = likes + 1 WHERE id = $1")
+                .bind(comment_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| {
+                    tracing::error!(error = %e, "Failed to increment like count");
+                    CommunityError::Internal
+                })?;
+        }
     } else if action == &LikeAction::Unlike {
-        sqlx::query!(
+        let result = sqlx::query!(
             r#"DELETE FROM community.votes WHERE target_id = $1 AND user_id = $2 AND target_type = 'comment'"#,
             comment_id,
             user_id
@@ -663,6 +694,19 @@ pub async fn like_comment(
             );
             CommunityError::Internal
         })?;
+        if result.rows_affected() > 0 {
+            sqlx::query("UPDATE community.comments SET likes = likes - 1 WHERE id = $1")
+                .bind(comment_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| {
+                    tracing::error!(
+                        error = %e,
+                        "Failed to unlike comment"
+                    );
+                    CommunityError::Internal
+                })?;
+        }
     }
     tx.commit().await.map_err(|e| {
         tracing::error!(
@@ -695,3 +739,217 @@ pub async fn like_comment(
 //         CommunityError::Internal
 //     })
 // }
+
+pub async fn get_feed_posts(
+    db: &sqlx::PgPool,
+    user_id: &str,
+    sort: &str,
+    pagination: pagination::PaginationParams,
+) -> Result<Vec<Post>, CommunityError> {
+    let limit = pagination.limit.unwrap_or(10);
+
+    if sort == "top" {
+        if let Some(cursor_str) = pagination.cursor {
+            let parts: Vec<&str> = cursor_str.splitn(2, '_').collect();
+            if parts.len() < 2 {
+                return Err(CommunityError::InvalidInput("Invalid pagination cursor".to_string()));
+            }
+            let likes_cursor: i32 = parts[0].parse().map_err(|_| {
+                CommunityError::InvalidInput("Invalid pagination cursor".to_string())
+            })?;
+            let created_at_cursor = NaiveDateTime::parse_from_str(parts[1], "%Y-%m-%d %H:%M:%S%.f")
+                .map_err(|_| {
+                    CommunityError::InvalidInput("Invalid pagination cursor".to_string())
+                })?;
+
+            let posts = sqlx::query_as!(
+                Post,
+                r#"SELECT
+                p.*,
+                c.slug AS slug,
+                (v.user_id IS NOT NULL) AS is_liked,
+                (
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'id', pm.id,
+                        'post_id', pm.post_id,
+                        'media_type', pm.media_type,
+                        'url', pm.url,
+                        'position', pm.position
+                    ))
+                    FROM community.post_media pm
+                    WHERE pm.post_id = p.id
+                ) AS "media!: Option<Json<Vec<PostMedia>>>",
+                (
+                    SELECT jsonb_build_object(
+                        'id', u.id,
+                        'username', u.username
+                    )
+                    FROM community.users u
+                    WHERE u.id = p.author_id
+                ) AS "author!: Option<Json<dto::user::User>>"
+
+                FROM community.posts p
+                JOIN community.members m ON p.community_id = m.community_id
+                LEFT JOIN community.communities c ON p.community_id = c.id
+                LEFT JOIN community.votes v ON v.target_id = p.id AND v.user_id = $1
+                WHERE m.user_id = $1 AND c.is_deleted = false AND m.state = 'accepted'
+                  AND (p.likes < $2 OR (p.likes = $2 AND p.created_at < $3))
+                ORDER BY p.likes DESC, p.created_at DESC
+                LIMIT $4"#,
+                user_id,
+                likes_cursor,
+                created_at_cursor,
+                limit
+            )
+            .fetch_all(db)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "Failed to fetch top feed posts with cursor");
+                CommunityError::Internal
+            })?;
+            Ok(posts)
+        } else {
+            let posts = sqlx::query_as!(
+                Post,
+                r#"SELECT
+                p.*,
+                c.slug AS slug,
+                (v.user_id IS NOT NULL) AS is_liked,
+                (
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'id', pm.id,
+                        'post_id', pm.post_id,
+                        'media_type', pm.media_type,
+                        'url', pm.url,
+                        'position', pm.position
+                    ))
+                    FROM community.post_media pm
+                    WHERE pm.post_id = p.id
+                ) AS "media!: Option<Json<Vec<PostMedia>>>",
+                (
+                    SELECT jsonb_build_object(
+                        'id', u.id,
+                        'username', u.username
+                    )
+                    FROM community.users u
+                    WHERE u.id = p.author_id
+                ) AS "author!: Option<Json<dto::user::User>>"
+
+                FROM community.posts p
+                JOIN community.members m ON p.community_id = m.community_id
+                LEFT JOIN community.communities c ON p.community_id = c.id
+                LEFT JOIN community.votes v ON v.target_id = p.id AND v.user_id = $1
+                WHERE m.user_id = $1 AND c.is_deleted = false AND m.state = 'accepted'
+                ORDER BY p.likes DESC, p.created_at DESC
+                LIMIT $2"#,
+                user_id,
+                limit
+            )
+            .fetch_all(db)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "Failed to fetch top feed posts");
+                CommunityError::Internal
+            })?;
+            Ok(posts)
+        }
+    } else {
+        // default to "new"
+        if let Some(cursor_str) = pagination.cursor {
+            let cursor = NaiveDateTime::parse_from_str(&cursor_str, "%Y-%m-%d %H:%M:%S%.f")
+                .map_err(|_| {
+                    CommunityError::InvalidInput("Invalid pagination cursor".to_string())
+                })?;
+            let posts = sqlx::query_as!(
+                Post,
+                r#"SELECT
+                p.*,
+                c.slug AS slug,
+                (v.user_id IS NOT NULL) AS is_liked,
+                (
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'id', pm.id,
+                        'post_id', pm.post_id,
+                        'media_type', pm.media_type,
+                        'url', pm.url,
+                        'position', pm.position
+                    ))
+                    FROM community.post_media pm
+                    WHERE pm.post_id = p.id
+                ) AS "media!: Option<Json<Vec<PostMedia>>>",
+                (
+                    SELECT jsonb_build_object(
+                        'id', u.id,
+                        'username', u.username
+                    )
+                    FROM community.users u
+                    WHERE u.id = p.author_id
+                ) AS "author!: Option<Json<dto::user::User>>"
+
+                FROM community.posts p
+                JOIN community.members m ON p.community_id = m.community_id
+                LEFT JOIN community.communities c ON p.community_id = c.id
+                LEFT JOIN community.votes v ON v.target_id = p.id AND v.user_id = $1
+                WHERE m.user_id = $1 AND c.is_deleted = false AND m.state = 'accepted'
+                  AND p.created_at < $2
+                ORDER BY p.created_at DESC
+                LIMIT $3"#,
+                user_id,
+                cursor,
+                limit
+            )
+            .fetch_all(db)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "Failed to fetch new feed posts with cursor");
+                CommunityError::Internal
+            })?;
+            Ok(posts)
+        } else {
+            let posts = sqlx::query_as!(
+                Post,
+                r#"SELECT
+                p.*,
+                c.slug AS slug,
+                (v.user_id IS NOT NULL) AS is_liked,
+                (
+                    SELECT jsonb_agg(jsonb_build_object(
+                        'id', pm.id,
+                        'post_id', pm.post_id,
+                        'media_type', pm.media_type,
+                        'url', pm.url,
+                        'position', pm.position
+                    ))
+                    FROM community.post_media pm
+                    WHERE pm.post_id = p.id
+                ) AS "media!: Option<Json<Vec<PostMedia>>>",
+                (
+                    SELECT jsonb_build_object(
+                        'id', u.id,
+                        'username', u.username
+                    )
+                    FROM community.users u
+                    WHERE u.id = p.author_id
+                ) AS "author!: Option<Json<dto::user::User>>"
+
+                FROM community.posts p
+                JOIN community.members m ON p.community_id = m.community_id
+                LEFT JOIN community.communities c ON p.community_id = c.id
+                LEFT JOIN community.votes v ON v.target_id = p.id AND v.user_id = $1
+                WHERE m.user_id = $1 AND c.is_deleted = false AND m.state = 'accepted'
+                ORDER BY p.created_at DESC
+                LIMIT $2"#,
+                user_id,
+                limit
+            )
+            .fetch_all(db)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "Failed to fetch new feed posts");
+                CommunityError::Internal
+            })?;
+            Ok(posts)
+        }
+    }
+}
+

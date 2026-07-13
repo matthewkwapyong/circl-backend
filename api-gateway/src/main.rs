@@ -6,6 +6,7 @@ mod proxy;
 mod routes;
 mod state;
 mod ws;
+mod telemetry;
 use dotenv;
 use reqwest;
 use sqlx::postgres::PgPoolOptions;
@@ -18,21 +19,15 @@ use crate::state::AppState;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenv::dotenv().ok();
-    let filter = filter_fn(|metadata| {
-        // Only allow DEBUG and ERROR levels
-        metadata.level() == &tracing::Level::DEBUG || metadata.level() == &tracing::Level::ERROR
-    });
-
-    tracing_subscriber::registry()
-        .with(fmt::layer().with_filter(filter))
-        .init();
-
     let config = config::Config::from_env();
+    telemetry::init_telemetry("api-gateway", &config.otlp_endpoint);
+
     let http_client = reqwest::Client::builder()
          .connection_verbose(false)
          .connect_timeout(std::time::Duration::from_secs(5))
          .timeout(std::time::Duration::from_secs(30))
          .pool_max_idle_per_host(20)
+         .redirect(reqwest::redirect::Policy::none()) // Don't follow redirects (needed for OAuth flows)
          .build()
          .expect("Failed to build HTTP client");
 
@@ -63,6 +58,8 @@ async fn main() -> anyhow::Result<()> {
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await?;
+
+    telemetry::shutdown_telemetry();
 
     Ok(())
 }

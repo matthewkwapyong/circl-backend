@@ -25,6 +25,20 @@ pub async fn forward_request(
         req = req.header("x-user-id", uid);
     }
 
+    let mut carrier = std::collections::HashMap::new();
+    opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.inject(&mut carrier);
+    });
+
+    for (key, value) in carrier {
+        if let (Ok(header_name), Ok(header_value)) = (
+            reqwest::header::HeaderName::from_bytes(key.as_bytes()),
+            reqwest::header::HeaderValue::from_str(&value),
+        ) {
+            req = req.header(header_name, header_value);
+        }
+    }
+
     let response = req.send().await.map_err(|e| {
         tracing::error!(error = %e, "Failed to forward request");
         GatewayError::ServiceUnavailable
@@ -44,12 +58,14 @@ pub fn resolve_target_url(
         Some(&config.community_service_url)
     } else if path.starts_with("/subscription") {
         Some(&config.subscription_service_url)
-    } else if path.starts_with("/notifications") {
+    } else if path.starts_with("/notifications") || path.starts_with("/ws-token") {
         Some(&config.inapp_service_url)
     } else if path.starts_with("/wallet") {
         Some(&config.wallet_service_url)
     } else if path.starts_with("/webhooks") {
         Some(&config.subscription_service_url)
+    } else if path.starts_with("/user") {
+        Some(&config.auth_service_url)
     } else {
         None
     }?;

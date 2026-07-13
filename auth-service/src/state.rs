@@ -9,4 +9,5 @@ pub struct AppState {
     // pub redis: ConnectionManager,
     pub config: Config,
     pub amqp: Channel, // add this
+    pub s3: aws_sdk_s3::Client,
 }

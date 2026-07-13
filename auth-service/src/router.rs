@@ -10,7 +10,7 @@ use axum::{
 use crate::middleware::auth::jwt_middleware;
 use std::sync::Arc;
 
-pub fn user_router() -> Router<Arc<AppState>> {
+pub fn auth_router() -> Router<Arc<AppState>> {
     // let config = Arc::new(
     //     GovernorConfigBuilder::default()
     //         .per_second(1) // window
@@ -83,4 +83,3 @@ pub fn user_router() -> Router<Arc<AppState>> {
     // )
     // .route("/register", post(create_user))
 }
-

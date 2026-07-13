@@ -77,3 +77,4 @@ impl IntoResponse for WalletError {
         (status, Json(body)).into_response()
     }
 }
+

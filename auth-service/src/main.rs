@@ -8,14 +8,18 @@ mod middleware;
 mod model;
 mod oauth;
 pub mod router;
+pub mod user;
 mod validator;
+mod telemetry;
 
 use axum::{
-    Router, http::{
+    Router,
+    http::{
         HeaderValue,
         header::{AUTHORIZATION, CONTENT_TYPE},
         method::Method,
-    }, response::IntoResponse,
+    },
+    response::IntoResponse,
 };
 use dotenv::dotenv;
 use sqlx::postgres::PgPoolOptions;
@@ -23,28 +27,22 @@ mod bg_task;
 mod config;
 
 mod state;
-use config::Config;
-use state::AppState;
 use axum::routing::get;
+use config::Config;
 use lapin;
+use state::AppState;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tower_http::cors::CorsLayer;
+use tracing_subscriber::{filter::filter_fn, fmt, prelude::*};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-use tracing_subscriber::{prelude::*, fmt, filter::filter_fn};
 
 #[tokio::main]
 async fn main() -> Result<(), axum::Error> {
-    let filter = filter_fn(|metadata| {
-        // Only allow DEBUG and ERROR levels
-        metadata.level() == &tracing::Level::DEBUG || 
-        metadata.level() == &tracing::Level::ERROR
-    });
-
-    tracing_subscriber::registry()
-        .with(fmt::layer().with_filter(filter))
-        .init();
-
     dotenv().ok();
+    
+    let app_config = Config::from_env();
+    telemetry::init_telemetry("auth-service", &app_config.otlp_endpoint);
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -54,11 +52,10 @@ async fn main() -> Result<(), axum::Error> {
 
     let cors_layer = CorsLayer::new()
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
-        .allow_origin("http://localhost:4000".parse::<HeaderValue>().unwrap())
+        .allow_origin(app_config.frontend_url.parse::<HeaderValue>().unwrap())
         .allow_headers([AUTHORIZATION, CONTENT_TYPE])
         .allow_credentials(true);
 
-    let app_config = Config::from_env();
     let amqp_conn = lapin::Connection::connect(
         &app_config.rabbitmq_url,
         lapin::ConnectionProperties::default(),
@@ -71,23 +68,46 @@ async fn main() -> Result<(), axum::Error> {
         .await
         .expect("Failed to create AMQP channel");
     bg_task::start_cleanup_job(pool.clone());
+    let aws_config = aws_config::from_env()
+        .endpoint_url(&app_config.r2_url)
+        .credentials_provider(aws_sdk_s3::config::Credentials::new(
+            app_config.r2_access_key_id.clone(),
+            app_config.r2_secret_access_key.clone(),
+            None, // session token is not used with R2
+            None,
+            "R2",
+        ))
+        .region("auto") // Required by SDK but not used by R2
+        .load()
+        .await;
+
+    let s3_client = aws_sdk_s3::Client::new(&aws_config);
+
     let app_state = Arc::new(AppState {
         db: pool,
         config: app_config,
         amqp: amqp_channel,
+        s3: s3_client,
     });
 
     // build our application with a route
     let app = Router::new()
         // `GET /` goes to `root`
-        .nest("/auth", router::user_router())
+        .nest("/auth", router::auth_router())
+        .nest("/user", user::router::user_router())
         .route("/health", get(health_handler))
-
         .with_state(app_state)
         .layer(cors_layer);
     // run our app with hyper, listening globally on port 3000
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8000").await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .unwrap();
+
+    telemetry::shutdown_telemetry();
 
     Ok(())
 }

@@ -30,3 +30,22 @@ CREATE INDEX idx_notifications_is_read
     ON inapp.notifications(recipient_id, is_read);
 CREATE INDEX idx_notifications_created_at 
     ON inapp.notifications(created_at DESC);
+
+-- v2
+CREATE TABLE inapp.notifications_v2 (
+    id TEXT PRIMARY KEY,
+    recipient_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    meta_data JSONB
+);
+
+CREATE INDEX idx_notifications_v2_recipient_id 
+    ON inapp.notifications_v2(recipient_id);
+CREATE INDEX idx_notifications_v2_is_read 
+    ON inapp.notifications_v2(recipient_id, is_read);
+CREATE INDEX idx_notifications_v2_created_at 
+    ON inapp.notifications_v2(created_at DESC);
+
+ALTER TABLE inapp.notifications_v2 ADD COLUMN actor_id TEXT NOT NULL;
