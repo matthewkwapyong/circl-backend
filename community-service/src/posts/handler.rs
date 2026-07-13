@@ -60,11 +60,11 @@ pub async fn create_post(
                 "title is required for text posts".to_string(),
             ));
         }
-        if post.body.is_none() {
-            return Err(CommunityError::InvalidInput(
-                "body is required for text posts".to_string(),
-            ));
-        }
+        // if post.body.is_none() {
+        //     return Err(CommunityError::InvalidInput(
+        //         "body is required for text posts".to_string(),
+        //     ));
+        // }
         if post.link_url.is_some() {
             return Err(CommunityError::InvalidInput(
                 "link_url is not allowed for text posts".to_string(),
