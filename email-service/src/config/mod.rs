@@ -16,7 +16,6 @@ pub struct Config {
     pub r2_url: String,
     pub r2_public_url: String,
     pub otlp_endpoint: String,
-    pub frontend_url:String,
 }
 
 impl Config {

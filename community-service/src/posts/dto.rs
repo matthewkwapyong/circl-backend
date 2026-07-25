@@ -240,3 +240,24 @@ where
         Ok(post)
     }
 }
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AdminPostDto {
+    pub id: String,
+    pub community_id: String,
+    pub community_name: Option<String>,
+    pub community_slug: Option<String>,
+    pub author_id: String,
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub likes: i32,
+    pub comment_count: i32,
+    pub is_pinned: bool,
+    pub is_locked: bool,
+    pub created_at: chrono::NaiveDateTime,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdatePostLockedDto {
+    pub is_locked: bool,
+}

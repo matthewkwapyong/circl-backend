@@ -299,6 +299,9 @@ pub async fn withdraw(
     Extension(claims): Extension<Claims>,
     Json(body): Json<WithdrawRequest>,
 ) -> Result<Json<WithdrawalDto>, WalletError> {
+    if claims.is_suspended() {
+        return Err(WalletError::Forbidden);
+    }
     let user_id = &claims.sub;
 
     // 1. Validate positive amount

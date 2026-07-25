@@ -9,6 +9,14 @@ pub struct Claims {
     pub sub: String,
     pub exp: usize,
     pub iat: usize,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+impl Claims {
+    pub fn is_suspended(&self) -> bool {
+        self.status.as_deref() == Some("suspended")
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

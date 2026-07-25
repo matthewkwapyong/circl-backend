@@ -64,7 +64,7 @@ pub struct CompleteUsernameDto {
     pub username: String,
 }
 
-#[derive(Deserialize, Serialize, Debug)]
+#[derive(Deserialize, Serialize, Debug, Clone)]
 pub struct SessionUser {
     pub id: String,
     pub firstname: Option<String>,
@@ -72,7 +72,32 @@ pub struct SessionUser {
     pub email: String,
     pub username: Option<String>,
     pub email_verified: bool,
-    // pub expires_at: chrono::NaiveDateTime,
+    pub status: String,
+    pub roles: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AdminAuthMetricsDto {
+    pub total_users: i64,
+    pub active_users: i64,
+    pub suspended_users: i64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AdminUserDto {
+    pub id: String,
+    pub email: String,
+    pub username: Option<String>,
+    pub firstname: Option<String>,
+    pub lastname: Option<String>,
+    pub status: String,
+    pub created_at: chrono::NaiveDateTime,
+    pub roles: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateUserStatusDto {
+    pub status: String,
 }
 
 #[derive(Deserialize)]

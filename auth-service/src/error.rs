@@ -15,6 +15,7 @@ pub enum AuthError {
     Forbidden,
     Unauthorized,
     NotFound,
+    UserSuspended,
 
     InvalidToken,
     ExpiredToken,
@@ -94,6 +95,13 @@ impl IntoResponse for AuthError {
                 ApiError {
                     error: "NOT_FOUND",
                     message: "Not found",
+                },
+            ),
+            AuthError::UserSuspended => (
+                StatusCode::FORBIDDEN,
+                ApiError {
+                    error: "USER_SUSPENDED",
+                    message: "Your account has been suspended. Please contact platform support.",
                 },
             ),
             AuthError::Unauthorized => (

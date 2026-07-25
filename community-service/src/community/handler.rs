@@ -23,6 +23,50 @@ impl<'a> opentelemetry::propagation::Extractor for HeaderExtractor<'a> {
     }
 }
 
+const PREDEFINED_TAGS: &[&str] = &[
+    "Financing",
+    "Lifestyle",
+    "Community",
+    "Wellness",
+    "Travel",
+    "Creativity",
+    "Growth",
+    "Technology",
+    "Education",
+    "Gaming",
+    "Sports",
+    "Entertainment",
+    "Food",
+    "Business",
+];
+
+fn validate_and_normalize_tags(tags: &[String]) -> Result<Vec<String>, CommunityError> {
+    let mut normalized = Vec::new();
+    for tag in tags {
+        let tag_trimmed = tag.trim();
+        if tag_trimmed.is_empty() {
+            continue;
+        }
+        let found = PREDEFINED_TAGS
+            .iter()
+            .find(|&&allowed| allowed.eq_ignore_ascii_case(tag_trimmed));
+        match found {
+            Some(&allowed) => {
+                if !normalized.contains(&allowed.to_string()) {
+                    normalized.push(allowed.to_string());
+                }
+            }
+            None => {
+                return Err(CommunityError::InvalidInput(format!(
+                    "Invalid tag: {}",
+                    tag_trimmed
+                )));
+            }
+        }
+    }
+    Ok(normalized)
+}
+
 #[tracing::instrument(skip(state, claims, headers, form))]
 pub async fn create_commmunity(
     State(state): State<Arc<AppState>>,
@@ -36,6 +80,8 @@ pub async fn create_commmunity(
         propagator.extract(&HeaderExtractor(&headers))
     });
     tracing::Span::current().set_parent(parent_cx);
+
+    claims.ensure_active()?;
 
     let client = reqwest::Client::new();
 
@@ -53,6 +99,9 @@ pub async fn create_commmunity(
         );
         CommunityError::Internal
     })?;
+
+    let mut form = form;
+    form.tags = validate_and_normalize_tags(&form.tags)?;
 
     let slug = crate::generate_slug(&form.slug);
     let exist = db::verify_community_exists_slug(&state.db, &slug).await?;
@@ -218,7 +267,10 @@ pub async fn get_community(
                 pending_approval: false,
                 role: None,
                 settings: None,
+                tags: Vec::new(),
             };
+            let tags = db::get_community_tags(&state.db, &community_dto.id).await?;
+            community_dto.tags = tags;
             return Ok((StatusCode::OK, Json(community_dto)));
             // return Err(CommunityError::SubscriptionRequired);
         }
@@ -238,7 +290,10 @@ pub async fn get_community(
         pending_approval: false,
         role: None,
         settings: None,
+        tags: Vec::new(),
     };
+    let tags = db::get_community_tags(&state.db, &community_dto.id).await?;
+    community_dto.tags = tags;
     let member = db::get_member(&state.db, &community_dto.id, &claims.sub.clone()).await?;
 
     if let Some(member) = member {
@@ -267,6 +322,7 @@ pub async fn update_community(
     Path(id): Path<String>,
     body: UpdateCommunity,
 ) -> Result<impl IntoResponse, CommunityError> {
+    claims.ensure_active()?;
     let community = db::get_community_with_settings(&state.db, &id).await?;
     let Some(community) = community else {
         return Err(CommunityError::NotFound);
@@ -279,6 +335,11 @@ pub async fn update_community(
     if member.role != "owner" {
         return Ok(StatusCode::FORBIDDEN);
     }
+    let validated_tags = if let Some(tags) = &body.tags {
+        Some(validate_and_normalize_tags(tags)?)
+    } else {
+        None
+    };
     let mut tx = state.db.begin().await.map_err(|e| {
         tracing::error!(
             error = %e,
@@ -376,6 +437,33 @@ pub async fn update_community(
         CommunityError::Internal
     })?;
 
+    if let Some(tags) = validated_tags {
+        sqlx::query!(
+            "DELETE FROM community.community_tags WHERE community_id = $1",
+            id
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to delete existing community tags");
+            CommunityError::Internal
+        })?;
+
+        for tag in tags {
+            sqlx::query!(
+                "INSERT INTO community.community_tags (community_id, tag_name) VALUES ($1, $2)",
+                id,
+                tag
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = %e, "Failed to insert community tag");
+                CommunityError::Internal
+            })?;
+        }
+    }
+
     tx.commit().await.map_err(|e| {
         tracing::error!(
             error = %e,
@@ -392,6 +480,7 @@ pub async fn delete_community(
     Extension(claims): Extension<Claims>,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, CommunityError> {
+    claims.ensure_active()?;
     let community = db::get_community_with_settings(&state.db, &id).await?;
 
     let Some(community) = community else {
@@ -481,6 +570,7 @@ pub async fn join_community(
     Extension(claims): Extension<Claims>,
     Path(community_id): Path<String>,
 ) -> Result<impl IntoResponse, CommunityError> {
+    claims.ensure_active()?;
     let community = db::get_community_with_settings(&state.db, &community_id).await?;
 
     let Some(community) = community else {
@@ -798,6 +888,7 @@ pub async fn update_member_role<'a>(
     Path(community_id): Path<String>,
     extract::Json(body): Json<dto::UpdateMemberRole>,
 ) -> Result<Json<dto::Response<'a>>, CommunityError> {
+    claims.ensure_active()?;
     let roles = ["member", "moderator"];
     let community_exists = db::verify_community_exists(&state.db, &community_id).await?;
     if !community_exists {
@@ -869,6 +960,7 @@ pub async fn remove_member<'a>(
     Path(member_user_id): Path<String>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<dto::Response<'a>>, CommunityError> {
+    claims.ensure_active()?;
     let Some(community) = db::get_community_with_settings(&state.db, &community_id).await? else {
         return Err(CommunityError::NotFound);
     };
@@ -970,8 +1062,10 @@ pub async fn remove_member<'a>(
 
 pub async fn accept_invite<'a>(
     State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
     Path((community_id, member_id)): Path<(String, String)>,
 ) -> Result<Json<dto::Response<'a>>, CommunityError> {
+    claims.ensure_active()?;
     let mut tx = state.db.begin().await.map_err(|e| {
         tracing::error!(
             error = %e,
@@ -1074,7 +1168,6 @@ pub async fn verify_community(
         return Err(CommunityError::NotFound);
     };
 
-
     Ok(Json(serde_json::json!({
         "id": community.id,
         "name": community.name,
@@ -1112,13 +1205,134 @@ pub async fn get_suggested_communities(
     Extension(claims): Extension<Claims>,
 ) -> Result<impl IntoResponse, CommunityError> {
     let communities = db::get_suggested_communities(&state.db, &claims.sub, 5).await?;
-    Ok(Json(communities))
+    let ids: Vec<String> = communities.iter().map(|c| c.id.clone()).collect();
+    let tags_map = db::get_tags_for_communities(&state.db, &ids).await?;
+
+    let dtos: Vec<dto::Community> = communities
+        .into_iter()
+        .map(|c| {
+            let tags = tags_map.get(&c.id).cloned().unwrap_or_default();
+            dto::Community {
+                id: c.id,
+                name: c.name,
+                slug: c.slug,
+                description: c.description,
+                avatar_url: c.avatar_url,
+                banner_url: c.banner_url,
+                member_count: c.member_count,
+                is_private: c.is_private,
+                is_paid: c.is_paid,
+                is_member: false,
+                pending_approval: false,
+                role: None,
+                settings: None,
+                tags,
+                created_at: c.created_at,
+            }
+        })
+        .collect();
+    Ok(Json(dtos))
 }
 
 pub async fn get_active_communities(
     State(state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, CommunityError> {
     let communities = db::get_active_communities(&state.db, 5).await?;
+    let ids: Vec<String> = communities.iter().map(|c| c.id.clone()).collect();
+    let tags_map = db::get_tags_for_communities(&state.db, &ids).await?;
+
+    let dtos: Vec<dto::Community> = communities
+        .into_iter()
+        .map(|c| {
+            let tags = tags_map.get(&c.id).cloned().unwrap_or_default();
+            dto::Community {
+                id: c.id,
+                name: c.name,
+                slug: c.slug,
+                description: c.description,
+                avatar_url: c.avatar_url,
+                banner_url: c.banner_url,
+                member_count: c.member_count,
+                is_private: c.is_private,
+                is_paid: c.is_paid,
+                is_member: false,
+                pending_approval: false,
+                role: None,
+                settings: None,
+                tags,
+                created_at: c.created_at,
+            }
+        })
+        .collect();
+    Ok(Json(dtos))
+}
+
+#[derive(serde::Deserialize)]
+pub struct ExploreQuery {
+    pub tag: Option<String>,
+}
+
+pub async fn get_explore_feed(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<ExploreQuery>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let trending = db::get_trending_communities(&state.db, 10).await?;
+    let tag_sections = db::get_communities_by_tag_sections(&state.db, query.tag.as_deref()).await?;
+
+    let response = dto::ExploreResponseDto {
+        trending,
+        tag_sections,
+    };
+
+    Ok(Json(response))
+}
+
+pub async fn get_admin_community_metrics(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let metrics = db::get_admin_community_metrics(&state.db).await?;
+    Ok(Json(metrics))
+}
+
+#[derive(serde::Deserialize)]
+pub struct AdminCommunitiesQuery {
+    pub search: Option<String>,
+}
+
+pub async fn get_admin_communities(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Query(query): Query<AdminCommunitiesQuery>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let communities = db::get_admin_communities(&state.db, query.search.as_deref()).await?;
     Ok(Json(communities))
+}
+
+pub async fn update_community_privacy(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Path(community_id): Path<String>,
+    Json(payload): Json<dto::UpdateCommunityPrivacyDto>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let updated = db::update_community_privacy(&state.db, &community_id, payload.is_private).await?;
+    if updated {
+        Ok(StatusCode::OK)
+    } else {
+        Err(CommunityError::NotFound)
+    }
+}
+
+pub async fn delete_community_admin(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Path(community_id): Path<String>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let deleted = db::delete_community_admin(&state.db, &community_id).await?;
+    if deleted {
+        Ok(StatusCode::OK)
+    } else {
+        Err(CommunityError::NotFound)
+    }
 }
 

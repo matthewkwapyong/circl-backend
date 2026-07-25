@@ -15,6 +15,7 @@ use crate::{
     },
     state::AppState,
 };
+use axum::http::StatusCode;
 use axum::Json;
 use axum::extract::Query;
 use axum::extract::{Extension, Path, State};
@@ -28,6 +29,7 @@ pub async fn create_post(
     Extension(claims): Extension<Claims>,
     post: CreatePost,
 ) -> Result<Json<dto::Post>, CommunityError> {
+    claims.ensure_active()?;
     // let CreatePost { title, body, post_type, link_url, images } = Post;
     let community = community::db::get_community_with_settings(&state.db, &community_id).await?;
 
@@ -597,6 +599,7 @@ pub async fn like_post(
     Extension(claims): Extension<Claims>,
     Path((community_slug, post_id, action)): Path<(String, String, LikeAction)>,
 ) -> Result<(), CommunityError> {
+    claims.ensure_active()?;
     let Some(community) =
         community::db::get_community_with_settings_slug(&state.db, &community_slug).await?
     else {
@@ -668,6 +671,7 @@ pub async fn create_comment(
     Path((community_id, post_id)): Path<(String, String)>,
     Json(comment): Json<Comment>,
 ) -> Result<Json<model::Comment>, CommunityError> {
+    claims.ensure_active()?;
     let Some(community) =
         community::db::get_community_with_settings_slug(&state.db, &community_id).await?
     else {
@@ -934,6 +938,7 @@ pub async fn like_comment(
     Extension(claims): Extension<Claims>,
     Path((community_slug, post_id, comment_id, action)): Path<(String, String, String, LikeAction)>,
 ) -> Result<(), CommunityError> {
+    claims.ensure_active()?;
     let Some(community) =
         community::db::get_community_with_settings_slug(&state.db, &community_slug).await?
     else {
@@ -1135,5 +1140,47 @@ pub async fn get_feed_posts(
         next_cursor,
     };
     Ok(Json(res))
+}
+
+#[derive(serde::Deserialize)]
+pub struct AdminPostsQuery {
+    pub search: Option<String>,
+    pub community_id: Option<String>,
+}
+
+pub async fn get_admin_posts(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Query(query): Query<AdminPostsQuery>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let posts = db::get_admin_posts(&state.db, query.search.as_deref(), query.community_id.as_deref()).await?;
+    Ok(Json(posts))
+}
+
+pub async fn update_post_locked(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Path(post_id): Path<String>,
+    Json(payload): Json<dto::UpdatePostLockedDto>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let updated = db::update_post_locked(&state.db, &post_id, payload.is_locked).await?;
+    if updated {
+        Ok(StatusCode::OK)
+    } else {
+        Err(CommunityError::NotFound)
+    }
+}
+
+pub async fn delete_post_admin(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Path(post_id): Path<String>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let deleted = db::delete_post_admin(&state.db, &post_id).await?;
+    if deleted {
+        Ok(StatusCode::OK)
+    } else {
+        Err(CommunityError::NotFound)
+    }
 }
 

@@ -5,6 +5,7 @@ use axum::{
 };
 use chrono::NaiveDateTime;
 use serde::{Serialize,Deserialize};
+use crate::community::model;
 
 #[derive(Serialize, Deserialize, Debug)]
 pub struct UpdateMemberRole{
@@ -36,6 +37,7 @@ pub struct CreateCommunity {
     pub require_approval: bool,
     pub avatar: Option<Bytes>,
     pub banner: Option<Bytes>,
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,6 +92,7 @@ pub struct Community {
     // pub subscription_option: Option<CommunitySubscriptionOption>,
     pub settings: Option<CommunitySettings>,
     pub created_at: chrono::NaiveDateTime,
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -112,6 +115,7 @@ pub struct UpdateCommunity {
     pub allow_posts: Option<bool>,
     pub allow_comments: Option<bool>,
     pub require_approval: Option<bool>,
+    pub tags: Option<Vec<String>>,
 }
 impl<S> FromRequest<S> for UpdateCommunity
 where
@@ -134,6 +138,7 @@ where
             allow_posts: None,
             allow_comments: None,
             require_approval: None,
+            tags: None,
         };
 
         while let Some(field) = form.next_field().await.unwrap() {
@@ -152,6 +157,14 @@ where
                 "allow_comments" => community.allow_comments = Some(data == Bytes::from("true")),
                 "require_approval" => {
                     community.require_approval = Some(data == Bytes::from("true"))
+                }
+                "tags" => {
+                    let tags_str = String::from_utf8(data.to_vec()).unwrap();
+                    let parsed_tags = tags_str.split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<String>>();
+                    community.tags = Some(parsed_tags);
                 }
                 _ => {}
             }
@@ -182,6 +195,7 @@ where
             require_approval: false,
             avatar: None,
             banner: None,
+            tags: Vec::new(),
         };
 
         while let Some(field) = form.next_field().await.unwrap() {
@@ -231,9 +245,92 @@ where
                 "require_approval" => community.require_approval = data == Bytes::from("true"),
                 "avatar" => community.avatar = Some(data),
                 "banner" => community.banner = Some(data),
+                "tags" => {
+                    let tags_str = String::from_utf8(data.to_vec()).unwrap();
+                    let parsed_tags = tags_str.split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<String>>();
+                    community.tags = parsed_tags;
+                }
                 _ => {}
             }
         }
         Ok(community)
     }
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct TrendingCommunityDto {
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    pub description: Option<String>,
+    pub avatar_url: Option<String>,
+    pub banner_url: Option<String>,
+    pub member_count: i32,
+    pub is_private: bool,
+    pub is_paid: bool,
+    pub require_approval: bool,
+    pub score: i32,
+    pub rank: i32,
+    pub created_at: chrono::NaiveDateTime,
+    pub tags: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ExplorePostDto {
+    pub id: String,
+    pub community_id: String,
+    pub community_name: String,
+    pub community_slug: String,
+    pub community_avatar_url: Option<String>,
+    pub author_id: String,
+    pub author_username: Option<String>,
+    pub author_avatar_url: Option<String>,
+    pub post_type: String,
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub link_url: Option<String>,
+    pub likes: i32,
+    pub comment_count: i32,
+    pub created_at: chrono::NaiveDateTime,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct TagSectionDto {
+    pub tag: String,
+    pub communities: Vec<crate::community::model::Community>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct ExploreResponseDto {
+    pub trending: Vec<TrendingCommunityDto>,
+    pub tag_sections: Vec<TagSectionDto>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AdminCommunityMetricsDto {
+    pub total_communities: i64,
+    pub total_posts: i64,
+    pub public_communities: i64,
+    pub private_communities: i64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AdminCommunityDto {
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    pub description: Option<String>,
+    pub avatar_url: Option<String>,
+    pub is_private: bool,
+    pub is_paid: bool,
+    pub member_count: i32,
+    pub created_at: chrono::NaiveDateTime,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateCommunityPrivacyDto {
+    pub is_private: bool,
 }

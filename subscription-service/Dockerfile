@@ -1,4 +1,7 @@
-FROM rust:1.96.1-slim AS builder
+FROM rust:1-slim-bookworm AS builder
+
+ARG DATABASE_URL
+ENV DATABASE_URL=$DATABASE_URL
 
 WORKDIR /app
 
@@ -33,7 +36,9 @@ RUN mkdir -p wallet-service/src && echo "fn main() {}" > wallet-service/src/main
 RUN mkdir -p api-gateway/src && echo "fn main() {}" > api-gateway/src/main.rs
 
 # Build dependencies only (cached layer)
-RUN cargo build --release -p subscription-service 2>/dev/null || true
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    cargo build --release -p subscription-service 2>/dev/null || true
 RUN rm -f subscription-service/src/main.rs
 
 # Copy real source
@@ -41,8 +46,12 @@ COPY shared/src shared/src
 COPY subscription-service/src subscription-service/src
 
 # Build real binary
-RUN touch subscription-service/src/main.rs && \
-    cargo build --release -p subscription-service
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=subscription-service-target,target=/app/target \
+    touch subscription-service/src/main.rs && \
+    cargo build --release -p subscription-service && \
+    cp target/release/subscription-service /app/subscription-service
 
 # Production image
 FROM debian:bookworm-slim
@@ -54,7 +63,7 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-COPY --from=builder /app/target/release/subscription-service .
+COPY --from=builder /app/subscription-service .
 
 EXPOSE 3003
 

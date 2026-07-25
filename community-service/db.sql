@@ -18,6 +18,7 @@ ALTER TABLE community.communities
 ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
 ADD COLUMN deleted_at TIMESTAMP;
 
+
 CREATE TABLE community.community_settings (
     community_id TEXT PRIMARY KEY REFERENCES community.communities(id) ON DELETE CASCADE,
     allow_posts BOOLEAN NOT NULL DEFAULT TRUE,
@@ -26,6 +27,34 @@ CREATE TABLE community.community_settings (
     require_approval BOOLEAN NOT NULL DEFAULT FALSE,
     post_approval BOOLEAN NOT NULL DEFAULT FALSE
 );
+CREATE TABLE community.tags (
+    name TEXT PRIMARY KEY
+);
+
+INSERT INTO community.tags (name) VALUES
+('Financing'),
+('Lifestyle'),
+('Community'),
+('Wellness'),
+('Travel'),
+('Creativity'),
+('Growth'),
+('Technology'),
+('Education'),
+('Gaming'),
+('Sports'),
+('Entertainment'),
+('Food'),
+('Business')
+ON CONFLICT (name) DO NOTHING;
+
+CREATE TABLE community.community_tags (
+    community_id TEXT NOT NULL REFERENCES community.communities(id) ON DELETE CASCADE,
+    tag_name TEXT NOT NULL REFERENCES community.tags(name) ON UPDATE CASCADE ON DELETE CASCADE,
+    PRIMARY KEY (community_id, tag_name)
+);
+CREATE INDEX idx_community_tags_tag_name ON community.community_tags(tag_name);
+
 
 CREATE TABLE community.members (
     community_id TEXT NOT NULL REFERENCES community.communities(id) ON DELETE CASCADE,
@@ -55,6 +84,8 @@ CREATE TABLE community.posts (
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now()
 );
+
+
 
 CREATE INDEX idx_posts_community_id ON community.posts(community_id);
 CREATE INDEX idx_posts_author_id ON community.posts(author_id);
@@ -152,3 +183,18 @@ CREATE TABLE community.member_access (
 ALTER TABLE community.member_access
 ADD CONSTRAINT fk_member_access_community 
 FOREIGN KEY (community_id) REFERENCES community.communities(id) ON DELETE CASCADE;
+
+
+CREATE TABLE IF NOT EXISTS community.trending_communities (
+    community_id TEXT PRIMARY KEY REFERENCES community.communities(id) ON DELETE CASCADE,
+    score INTEGER NOT NULL DEFAULT 0,
+    posts_7d INTEGER NOT NULL DEFAULT 0,
+    comments_7d INTEGER NOT NULL DEFAULT 0,
+    rank INTEGER NOT NULL,
+    calculated_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_trending_rank ON community.trending_communities(rank);
+
+
+

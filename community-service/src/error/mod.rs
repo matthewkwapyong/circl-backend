@@ -29,7 +29,8 @@ pub enum CommunityError {
     
     InvalidInput(String),
     RoleDoesNotExist,
-    LackPermissions
+    LackPermissions,
+    UserSuspended,
 }
 
 #[derive(Serialize)]
@@ -173,6 +174,13 @@ impl IntoResponse for CommunityError {
                 ApiError {
                     error: "COMMUNITY_ALREADY_EXISTS",
                     message: "Community already exists".to_string(),
+                },
+            ),
+            CommunityError::UserSuspended => (
+                StatusCode::FORBIDDEN,
+                ApiError {
+                    error: "USER_SUSPENDED",
+                    message: "Your account is suspended. Write actions are disabled.".to_string(),
                 },
             ),
             

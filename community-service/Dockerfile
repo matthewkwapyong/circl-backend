@@ -1,4 +1,7 @@
-FROM rust:1.96.1-slim AS builder
+FROM rust:1-slim-bookworm AS builder
+
+ARG DATABASE_URL
+ENV DATABASE_URL=$DATABASE_URL
 
 WORKDIR /app
 
@@ -33,7 +36,9 @@ RUN mkdir -p wallet-service/src && echo "fn main() {}" > wallet-service/src/main
 RUN mkdir -p api-gateway/src && echo "fn main() {}" > api-gateway/src/main.rs
 
 # Build dependencies only (cached layer)
-RUN cargo build --release -p community-service 2>/dev/null || true
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    cargo build --release -p community-service 2>/dev/null || true
 RUN rm -f community-service/src/main.rs
 
 # Copy real source
@@ -41,8 +46,12 @@ COPY shared/src shared/src
 COPY community-service/src community-service/src
 
 # Build real binary
-RUN touch community-service/src/main.rs && \
-    cargo build --release -p community-service
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=community-service-target,target=/app/target \
+    touch community-service/src/main.rs && \
+    cargo build --release -p community-service && \
+    cp target/release/community-service /app/community-service
 
 # Production image
 FROM debian:bookworm-slim
@@ -54,7 +63,7 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-COPY --from=builder /app/target/release/auth-service .
+COPY --from=builder /app/community-service .
 
 EXPOSE 3002
 

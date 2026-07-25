@@ -1,4 +1,5 @@
 use crate::community::model::{self, CommunityWithSettings, Member};
+use crate::community::dto as comm_dto;
 use crate::{
     error::CommunityError,
     community::dto::CreateCommunity,
@@ -74,6 +75,24 @@ pub async fn create_community(
         );
         CommunityError::Internal
     })?;
+
+    for tag in &body.tags {
+        sqlx::query!(
+            r#"
+            INSERT INTO community.community_tags (community_id, tag_name)
+            VALUES ($1, $2)
+            "#,
+            community_id,
+            tag
+        )
+        .execute(tx.as_mut())
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, "Failed to insert community tag");
+            CommunityError::Internal
+        })?;
+    }
+
     Ok(())
 }
 pub async fn create_default_community_settings(
@@ -538,4 +557,525 @@ pub async fn get_active_communities(
     })?;
     Ok(communities)
 }
+
+pub async fn get_community_tags(
+    conn: &sqlx::PgPool,
+    community_id: &str,
+) -> Result<Vec<String>, CommunityError> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT tag_name FROM community.community_tags
+        WHERE community_id = $1
+        "#,
+        community_id
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch community tags");
+        CommunityError::Internal
+    })?;
+
+    Ok(rows.into_iter().map(|r| r.tag_name).collect())
+}
+
+pub async fn get_tags_for_communities(
+    conn: &sqlx::PgPool,
+    community_ids: &[String],
+) -> Result<std::collections::HashMap<String, Vec<String>>, CommunityError> {
+    let mut map = std::collections::HashMap::new();
+    if community_ids.is_empty() {
+        return Ok(map);
+    }
+
+    let rows = sqlx::query!(
+        r#"
+        SELECT community_id, tag_name FROM community.community_tags
+        WHERE community_id = ANY($1)
+        "#,
+        community_ids
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch tags for communities batch");
+        CommunityError::Internal
+    })?;
+
+    for row in rows {
+        map.entry(row.community_id)
+            .or_insert_with(Vec::new)
+            .push(row.tag_name);
+    }
+
+    Ok(map)
+}
+
+pub async fn get_trending_communities(
+    conn: &sqlx::PgPool,
+    limit: i64,
+) -> Result<Vec<comm_dto::TrendingCommunityDto>, CommunityError> {
+    struct Row {
+        id: String,
+        name: String,
+        slug: String,
+        description: Option<String>,
+        avatar_url: Option<String>,
+        banner_url: Option<String>,
+        member_count: i32,
+        is_private: bool,
+        is_paid: bool,
+        require_approval: bool,
+        score: i32,
+        rank: i32,
+        created_at: chrono::NaiveDateTime,
+    }
+
+    let rows = sqlx::query_as!(
+        Row,
+        r#"
+        SELECT 
+            c.id,
+            c.name,
+            c.slug,
+            c.description,
+            c.avatar_url,
+            c.banner_url,
+            c.member_count,
+            c.is_private,
+            c.is_paid,
+            COALESCE(cs.require_approval, false) AS "require_approval!",
+            t.score,
+            t.rank,
+            c.created_at
+        FROM community.trending_communities t
+        JOIN community.communities c ON c.id = t.community_id
+        LEFT JOIN community.community_settings cs ON cs.community_id = c.id
+        WHERE c.is_deleted = false
+          AND c.is_private = false
+          AND c.is_paid = false
+        ORDER BY t.rank ASC
+        LIMIT $1
+        "#,
+        limit
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch trending communities");
+        CommunityError::Internal
+    })?;
+
+    let community_ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
+    let tags_map = get_tags_for_communities(conn, &community_ids).await?;
+
+    let dtos = rows
+        .into_iter()
+        .map(|r| comm_dto::TrendingCommunityDto {
+            tags: tags_map.get(&r.id).cloned().unwrap_or_default(),
+            id: r.id,
+            name: r.name,
+            slug: r.slug,
+            description: r.description,
+            avatar_url: r.avatar_url,
+            banner_url: r.banner_url,
+            member_count: r.member_count,
+            is_private: r.is_private,
+            is_paid: r.is_paid,
+            require_approval: r.require_approval,
+            score: r.score,
+            rank: r.rank,
+            created_at: r.created_at,
+        })
+        .collect();
+
+    Ok(dtos)
+}
+
+pub async fn get_new_public_communities(
+    conn: &sqlx::PgPool,
+    limit: i64,
+) -> Result<Vec<model::Community>, CommunityError> {
+    let communities = sqlx::query_as::<_, model::Community>(
+        r#"
+        SELECT id, owner_id, name, slug, description, avatar_url, banner_url, is_private, is_paid, member_count, created_at, updated_at
+        FROM community.communities
+        WHERE is_deleted = false
+          AND is_private = false
+          AND is_paid = false
+        ORDER BY created_at DESC
+        LIMIT $1
+        "#,
+    )
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch new public communities");
+        CommunityError::Internal
+    })?;
+    Ok(communities)
+}
+
+pub async fn get_explore_popular_posts(
+    conn: &sqlx::PgPool,
+    limit: i64,
+) -> Result<Vec<comm_dto::ExplorePostDto>, CommunityError> {
+    struct PostRow {
+        id: String,
+        community_id: String,
+        community_name: String,
+        community_slug: String,
+        community_avatar_url: Option<String>,
+        author_id: String,
+        author_username: Option<String>,
+        author_avatar_url: Option<String>,
+        post_type: String,
+        title: Option<String>,
+        body: Option<String>,
+        link_url: Option<String>,
+        likes: i32,
+        comment_count: i32,
+        created_at: chrono::NaiveDateTime,
+    }
+
+    let rows = sqlx::query_as!(
+        PostRow,
+        r#"
+        SELECT 
+            p.id,
+            p.community_id,
+            c.name AS community_name,
+            c.slug AS community_slug,
+            c.avatar_url AS community_avatar_url,
+            p.author_id,
+            u.username AS author_username,
+            u.avatar_url AS author_avatar_url,
+            p.post_type,
+            p.title,
+            p.body,
+            p.link_url,
+            p.likes,
+            p.comment_count,
+            p.created_at
+        FROM community.posts p
+        JOIN community.communities c ON c.id = p.community_id
+        LEFT JOIN community.users u ON u.id = p.author_id
+        WHERE c.is_deleted = false
+          AND c.is_private = false
+          AND c.is_paid = false
+          AND p.is_locked = false
+        ORDER BY (p.likes * 2 + p.comment_count * 5) DESC, p.created_at DESC
+        LIMIT $1
+        "#,
+        limit
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch explore popular posts");
+        CommunityError::Internal
+    })?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| comm_dto::ExplorePostDto {
+            id: r.id,
+            community_id: r.community_id,
+            community_name: r.community_name,
+            community_slug: r.community_slug,
+            community_avatar_url: r.community_avatar_url,
+            author_id: r.author_id,
+            author_username: r.author_username,
+            author_avatar_url: r.author_avatar_url,
+            post_type: r.post_type,
+            title: r.title,
+            body: r.body,
+            link_url: r.link_url,
+            likes: r.likes,
+            comment_count: r.comment_count,
+            created_at: r.created_at,
+        })
+        .collect())
+}
+
+pub async fn get_communities_by_tag(
+    conn: &sqlx::PgPool,
+    tag: &str,
+    limit: i64,
+) -> Result<Vec<model::Community>, CommunityError> {
+    let communities = sqlx::query_as::<_, model::Community>(
+        r#"
+        SELECT c.id, c.owner_id, c.name, c.slug, c.description, c.avatar_url, c.banner_url, c.is_private, c.is_paid, c.member_count, c.created_at, c.updated_at
+        FROM community.communities c
+        JOIN community.community_tags ct ON ct.community_id = c.id
+        WHERE c.is_deleted = false
+          AND c.is_private = false
+          AND c.is_paid = false
+          AND LOWER(ct.tag_name) = LOWER($1)
+        ORDER BY c.member_count DESC, c.created_at DESC
+        LIMIT $2
+        "#,
+    )
+    .bind(tag)
+    .bind(limit)
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch communities by tag");
+        CommunityError::Internal
+    })?;
+
+    Ok(communities)
+}
+
+pub async fn get_communities_by_tag_sections(
+    conn: &sqlx::PgPool,
+    tag_filter: Option<&str>,
+) -> Result<Vec<comm_dto::TagSectionDto>, CommunityError> {
+    struct TagRow {
+        tag_name: String,
+        id: String,
+        owner_id: String,
+        name: String,
+        slug: String,
+        description: Option<String>,
+        avatar_url: Option<String>,
+        banner_url: Option<String>,
+        is_private: bool,
+        is_paid: bool,
+        member_count: i32,
+        created_at: chrono::NaiveDateTime,
+        updated_at: chrono::NaiveDateTime,
+    }
+
+    let rows = if let Some(tag) = tag_filter {
+        sqlx::query_as!(
+            TagRow,
+            r#"
+            SELECT 
+                ct.tag_name,
+                c.id, c.owner_id, c.name, c.slug, c.description, c.avatar_url, c.banner_url, c.is_private, c.is_paid, c.member_count, c.created_at, c.updated_at
+            FROM community.community_tags ct
+            JOIN community.communities c ON c.id = ct.community_id
+            WHERE c.is_deleted = false
+              AND c.is_private = false
+              AND c.is_paid = false
+              AND LOWER(ct.tag_name) = LOWER($1)
+            ORDER BY ct.tag_name ASC, c.member_count DESC, c.created_at DESC
+            "#,
+            tag
+        )
+        .fetch_all(conn)
+        .await
+    } else {
+        sqlx::query_as!(
+            TagRow,
+            r#"
+            SELECT 
+                ct.tag_name,
+                c.id, c.owner_id, c.name, c.slug, c.description, c.avatar_url, c.banner_url, c.is_private, c.is_paid, c.member_count, c.created_at, c.updated_at
+            FROM community.community_tags ct
+            JOIN community.communities c ON c.id = ct.community_id
+            WHERE c.is_deleted = false
+              AND c.is_private = false
+              AND c.is_paid = false
+            ORDER BY ct.tag_name ASC, c.member_count DESC, c.created_at DESC
+            "#
+        )
+        .fetch_all(conn)
+        .await
+    }
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch communities by tag sections");
+        CommunityError::Internal
+    })?;
+
+    let mut map: std::collections::BTreeMap<String, Vec<model::Community>> = std::collections::BTreeMap::new();
+    for row in rows {
+        map.entry(row.tag_name).or_default().push(model::Community {
+            id: row.id,
+            owner_id: row.owner_id,
+            name: row.name,
+            slug: row.slug,
+            description: row.description,
+            avatar_url: row.avatar_url,
+            banner_url: row.banner_url,
+            is_private: row.is_private,
+            is_paid: row.is_paid,
+            member_count: row.member_count,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+        });
+    }
+
+    let sections = map
+        .into_iter()
+        .map(|(tag, communities)| comm_dto::TagSectionDto { tag, communities })
+        .collect();
+
+    Ok(sections)
+}
+
+pub async fn get_admin_community_metrics(
+    conn: &sqlx::PgPool,
+) -> Result<comm_dto::AdminCommunityMetricsDto, CommunityError> {
+    let total_communities = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM community.communities WHERE is_deleted = false"
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to get total communities");
+        CommunityError::Internal
+    })?
+    .unwrap_or(0);
+
+    let total_posts = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM community.posts"
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to get total posts");
+        CommunityError::Internal
+    })?
+    .unwrap_or(0);
+
+    let public_communities = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM community.communities WHERE is_deleted = false AND is_private = false"
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to get public communities count");
+        CommunityError::Internal
+    })?
+    .unwrap_or(0);
+
+    let private_communities = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM community.communities WHERE is_deleted = false AND is_private = true"
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to get private communities count");
+        CommunityError::Internal
+    })?
+    .unwrap_or(0);
+
+    Ok(comm_dto::AdminCommunityMetricsDto {
+        total_communities,
+        total_posts,
+        public_communities,
+        private_communities,
+    })
+}
+
+pub async fn get_admin_communities(
+    conn: &sqlx::PgPool,
+    search: Option<&str>,
+) -> Result<Vec<comm_dto::AdminCommunityDto>, CommunityError> {
+    struct AdminCommRow {
+        id: String,
+        name: String,
+        slug: String,
+        description: Option<String>,
+        avatar_url: Option<String>,
+        is_private: bool,
+        is_paid: bool,
+        member_count: i32,
+        created_at: chrono::NaiveDateTime,
+    }
+
+    let rows = if let Some(q) = search {
+        let pattern = format!("%{}%", q);
+        sqlx::query_as!(
+            AdminCommRow,
+            r#"
+            SELECT id, name, slug, description, avatar_url, is_private, is_paid, member_count, created_at
+            FROM community.communities
+            WHERE is_deleted = false AND (name ILIKE $1 OR slug ILIKE $1)
+            ORDER BY created_at DESC
+            LIMIT 100
+            "#,
+            pattern
+        )
+        .fetch_all(conn)
+        .await
+    } else {
+        sqlx::query_as!(
+            AdminCommRow,
+            r#"
+            SELECT id, name, slug, description, avatar_url, is_private, is_paid, member_count, created_at
+            FROM community.communities
+            WHERE is_deleted = false
+            ORDER BY created_at DESC
+            LIMIT 100
+            "#
+        )
+        .fetch_all(conn)
+        .await
+    }
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch admin communities");
+        CommunityError::Internal
+    })?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| comm_dto::AdminCommunityDto {
+            id: r.id,
+            name: r.name,
+            slug: r.slug,
+            description: r.description,
+            avatar_url: r.avatar_url,
+            is_private: r.is_private,
+            is_paid: r.is_paid,
+            member_count: r.member_count,
+            created_at: r.created_at,
+        })
+        .collect())
+}
+
+pub async fn update_community_privacy(
+    conn: &sqlx::PgPool,
+    community_id: &str,
+    is_private: bool,
+) -> Result<bool, CommunityError> {
+    let res = sqlx::query!(
+        "UPDATE community.communities SET is_private = $1, updated_at = now() WHERE id = $2 AND is_deleted = false",
+        is_private,
+        community_id
+    )
+    .execute(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to update community privacy");
+        CommunityError::Internal
+    })?;
+
+    Ok(res.rows_affected() > 0)
+}
+
+pub async fn delete_community_admin(
+    conn: &sqlx::PgPool,
+    community_id: &str,
+) -> Result<bool, CommunityError> {
+    let res = sqlx::query!(
+        "UPDATE community.communities SET is_deleted = true, updated_at = now() WHERE id = $1 AND is_deleted = false",
+        community_id
+    )
+    .execute(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to soft delete community");
+        CommunityError::Internal
+    })?;
+
+    Ok(res.rows_affected() > 0)
+}
+
+
+
 

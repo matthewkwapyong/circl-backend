@@ -68,6 +68,9 @@ pub async fn initiate_subscription(
     });
     tracing::Span::current().set_parent(parent_cx);
     let IntitiateTransaction { community_id } = body;
+    if claims.is_suspended() {
+        return Err(SubscriptionError::Forbidden);
+    }
     let client = reqwest::Client::new();
 
     // 1. Fetch or create Paystack customer data directly on state.db (no tx open)

@@ -9,6 +9,17 @@ pub struct Claims {
     pub sub: String,
     pub exp: usize,
     pub iat: usize,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+impl Claims {
+    pub fn ensure_active(&self) -> Result<(), crate::CommunityError> {
+        if self.status.as_deref() == Some("suspended") {
+            return Err(crate::CommunityError::UserSuspended);
+        }
+        Ok(())
+    }
 }
 
 pub fn decode_access_jwt(token: &str, secret: &str) -> Result<Claims, jsonwebtoken::errors::Error> {

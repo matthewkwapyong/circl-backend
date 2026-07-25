@@ -1,11 +1,11 @@
 use crate::{dto::SessionUser, model::User};
 use cuid::cuid2;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
-pub async fn query_create_user<'e, E>(executor: E, user: User) -> sqlx::Result<User>
-where
-    E: sqlx::Executor<'e, Database = Postgres>,
-{
+pub async fn query_create_user(
+    executor: &mut PgConnection,
+    user: User,
+) -> sqlx::Result<User> {
     let rec = sqlx::query!(
         r#"INSERT INTO users (id, firstname,lastname,username, email, password_hash, created_at,email_verified)
                VALUES ($1, $2, $3, $4, $5, $6, $7,$8) RETURNING *"#,
@@ -18,7 +18,15 @@ where
         user.created_at,
         user.email_verified
     )
-    .fetch_one(executor)
+    .fetch_one(&mut *executor)
+    .await?;
+
+    // Assign default 'user' role (role_id = 3)
+    sqlx::query!(
+        r#"INSERT INTO user_roles (user_id, role_id) VALUES ($1, 3) ON CONFLICT DO NOTHING"#,
+        rec.id
+    )
+    .execute(&mut *executor)
     .await?;
 
     Ok(User {
@@ -28,7 +36,7 @@ where
         email: rec.email,
         username: rec.username,
         password_hash: rec.password_hash,
-        has_profile_picture:false,
+        has_profile_picture: false,
         status: rec.status,
         email_verified: rec.email_verified,
         created_at: rec.created_at,
@@ -99,19 +107,143 @@ pub async fn get_user_by_email(pool: &PgPool, email: &str) -> sqlx::Result<Optio
 }
 
 pub async fn get_user_auth(pool: &PgPool, user_id: &str) -> sqlx::Result<Option<SessionUser>> {
-    sqlx::query_as!(
-        SessionUser,
-        r#"Select id,firstname,lastname,email,email_verified,username from users where id = $1"#,
+    let user_row = sqlx::query!(
+        r#"SELECT id, firstname, lastname, email, email_verified, username, status FROM users WHERE id = $1"#,
         user_id
     )
     .fetch_optional(pool)
-    .await
-    // Ok(AuthUser {
-    //     id: rec.id,
-    //     email: rec.email,
-    //     email_verified: rec.email_verified,
-    //     username: rec.username,
-    // })
+    .await?;
+
+    let Some(user) = user_row else {
+        return Ok(None);
+    };
+
+    let roles = sqlx::query_scalar!(
+        r#"SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = $1"#,
+        user_id
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let roles = if roles.is_empty() { vec!["user".to_string()] } else { roles };
+
+    Ok(Some(SessionUser {
+        id: user.id,
+        firstname: user.firstname,
+        lastname: user.lastname,
+        email: user.email,
+        username: user.username,
+        email_verified: user.email_verified,
+        status: user.status,
+        roles,
+    }))
+}
+
+pub async fn get_admin_metrics(pool: &PgPool) -> sqlx::Result<crate::dto::AdminAuthMetricsDto> {
+    let total_users = sqlx::query_scalar!("SELECT COUNT(*) FROM users")
+        .fetch_one(pool)
+        .await?
+        .unwrap_or(0);
+
+    let active_users = sqlx::query_scalar!("SELECT COUNT(*) FROM users WHERE status = 'active'")
+        .fetch_one(pool)
+        .await?
+        .unwrap_or(0);
+
+    let suspended_users = sqlx::query_scalar!("SELECT COUNT(*) FROM users WHERE status = 'suspended'")
+        .fetch_one(pool)
+        .await?
+        .unwrap_or(0);
+
+    Ok(crate::dto::AdminAuthMetricsDto {
+        total_users,
+        active_users,
+        suspended_users,
+    })
+}
+
+pub async fn get_admin_users(
+    pool: &PgPool,
+    search: Option<&str>,
+) -> sqlx::Result<Vec<crate::dto::AdminUserDto>> {
+    struct UserRow {
+        id: String,
+        email: String,
+        username: Option<String>,
+        firstname: Option<String>,
+        lastname: Option<String>,
+        status: String,
+        created_at: chrono::NaiveDateTime,
+    }
+
+    let rows = if let Some(q) = search {
+        let pattern = format!("%{}%", q);
+        sqlx::query_as!(
+            UserRow,
+            r#"
+            SELECT id, email, username, firstname, lastname, status, created_at
+            FROM users
+            WHERE email ILIKE $1 OR username ILIKE $1 OR firstname ILIKE $1 OR lastname ILIKE $1
+            ORDER BY created_at DESC
+            LIMIT 100
+            "#,
+            pattern
+        )
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query_as!(
+            UserRow,
+            r#"
+            SELECT id, email, username, firstname, lastname, status, created_at
+            FROM users
+            ORDER BY created_at DESC
+            LIMIT 100
+            "#
+        )
+        .fetch_all(pool)
+        .await?
+    };
+
+    let mut result = Vec::with_capacity(rows.len());
+    for u in rows {
+        let roles = sqlx::query_scalar!(
+            r#"SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = $1"#,
+            u.id
+        )
+        .fetch_all(pool)
+        .await?;
+        let roles = if roles.is_empty() { vec!["user".to_string()] } else { roles };
+
+        result.push(crate::dto::AdminUserDto {
+            id: u.id,
+            email: u.email,
+            username: u.username,
+            firstname: u.firstname,
+            lastname: u.lastname,
+            status: u.status,
+            created_at: u.created_at,
+            roles,
+        });
+    }
+
+    Ok(result)
+}
+
+pub async fn update_user_status(
+    pool: &PgPool,
+    user_id: &str,
+    new_status: &str,
+) -> sqlx::Result<bool> {
+    let res = sqlx::query!(
+        "UPDATE users SET status = $1, updated_at = now() WHERE id = $2",
+        new_status,
+        user_id
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(res.rows_affected() > 0)
 }
 
 pub async fn find_user_by_oauth(

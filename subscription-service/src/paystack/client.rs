@@ -116,4 +116,36 @@ impl PaystackClient {
 
         Ok(())
     }
+
+    pub async fn enable_subscription(
+        client: reqwest::Client,
+        api_key: &str,
+        code: String,
+        token: String,
+    ) -> Result<(), SubscriptionError> {
+        let url = "https://api.paystack.co/subscription/enable";
+        let body = serde_json::json!({
+            "code": code,
+            "token": token
+        });
+
+        let response = client
+            .post(url)
+            .header("Authorization", format!("Bearer {}", api_key))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| {
+                tracing::error!("Failed to enable subscription on paystack: {}", err);
+                SubscriptionError::Internal
+            })?;
+
+        if !response.status().is_success() {
+            let error_text = response.text().await.unwrap_or_default();
+            tracing::error!("Paystack enable subscription failed: {}", error_text);
+            return Err(SubscriptionError::Internal);
+        }
+
+        Ok(())
+    }
 }

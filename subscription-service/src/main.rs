@@ -81,6 +81,16 @@ async fn main() -> Result<(), axum::Error> {
         }
     });
 
+    let status_consumer_state = Arc::clone(&app_state);
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = consumer::user_status::start(Arc::clone(&status_consumer_state)).await {
+                tracing::error!(error = %e, "User status consumer crashed, restarting...");
+                tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+            }
+        }
+    });
+
     let app = app_router(app_state);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8002").await.unwrap();

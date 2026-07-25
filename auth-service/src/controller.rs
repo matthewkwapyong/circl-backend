@@ -200,6 +200,9 @@ pub async fn login<'a>(
                 if !password_match {
                     return Err(AuthError::InvalidCredentials);
                 }
+                // if user.status == "suspended" {
+                //     return Err(AuthError::UserSuspended);
+                // }
                 // if !user.email_verified {
                 //     return Err(AuthError::EmailNotVerified);
                 // }
@@ -414,9 +417,9 @@ pub async fn verify_refresh(
 
     let old = sqlx::query!(
         r#"
-            SELECT *
-              FROM refresh_tokens
-              WHERE id = $1 AND user_id = $2
+        SELECT *
+        FROM refresh_tokens
+        WHERE id = $1 AND user_id = $2
         "#,
         claims.jti,
         claims.sub
@@ -438,7 +441,7 @@ pub async fn verify_refresh(
                 UPDATE refresh_tokens
                 SET revoked = true
                 WHERE user_id = $1
-            "#,
+                "#,
             claims.sub
         )
         .execute(&mut *transaction)
@@ -447,7 +450,6 @@ pub async fn verify_refresh(
 
         return Err(AuthError::TokenReuseDetected);
     }
-
     if old.expires_at < chrono::Utc::now().naive_utc() {
         return Err(AuthError::ExpiredToken);
     }
@@ -509,6 +511,7 @@ pub async fn verify_session(
 
     let claims = jwt::decode_access_jwt(token, &std::env::var("JWT_SECRET").unwrap())
         .map_err(map_jwt_error)?;
+    
     return match db::get_user_auth(&state.db, &claims.sub)
         .await
         .map_err(|e| {
@@ -581,17 +584,14 @@ pub async fn complete_username(
     })?;
 
     // Fetch updated user
-    let user = sqlx::query_as!(
-        SessionUser,
-        "SELECT id, email,firstname,lastname,email_verified, username FROM users WHERE id = $1",
-        claims.sub
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(|_| AuthError::Internal)?;
+    let user = db::get_user_auth(&state.db, &claims.sub)
+        .await
+        .map_err(|_| AuthError::Internal)?
+        .ok_or(AuthError::Unauthorized)?;
+
     let message = json!({
-        "success":true,
-         "user":user
+        "success": true,
+        "user": user
     });
     Ok(Json(message))
 }
@@ -987,4 +987,90 @@ pub async fn verify_access_token(
             StatusCode::UNAUTHORIZED
         })?;
     Ok(Json(claims))
+}
+
+#[axum::debug_handler]
+pub async fn get_admin_metrics(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+) -> Result<impl IntoResponse, AuthError> {
+    let metrics = db::get_admin_metrics(&state.db)
+        .await
+        .map_err(|e| {
+            error!(error = %e, "Failed to fetch admin metrics");
+            AuthError::Internal
+        })?;
+
+    Ok(Json(metrics))
+}
+
+#[derive(serde::Deserialize)]
+pub struct AdminUsersQuery {
+    pub search: Option<String>,
+}
+
+#[axum::debug_handler]
+pub async fn get_admin_users(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Query(query): Query<AdminUsersQuery>,
+) -> Result<impl IntoResponse, AuthError> {
+    let users = db::get_admin_users(&state.db, query.search.as_deref())
+        .await
+        .map_err(|e| {
+            error!(error = %e, "Failed to fetch admin users");
+            AuthError::Internal
+        })?;
+
+    Ok(Json(users))
+}
+
+#[axum::debug_handler]
+pub async fn update_user_status(
+    State(state): State<Arc<AppState>>,
+    Extension(_claims): Extension<Claims>,
+    Path(user_id): Path<String>,
+    Json(payload): Json<dto::UpdateUserStatusDto>,
+) -> Result<impl IntoResponse, AuthError> {
+    if payload.status != "active" && payload.status != "suspended" {
+        return Err(AuthError::Internal);
+    }
+
+    let updated = db::update_user_status(&state.db, &user_id, &payload.status)
+        .await
+        .map_err(|e| {
+            error!(error = %e, "Failed to update user status");
+            AuthError::Internal
+        })?;
+
+    if updated {
+        let routing_key = if payload.status == "suspended" {
+            "user.suspended"
+        } else {
+            "user.unsuspended"
+        };
+
+        let event = serde_json::json!({
+            "event_id": cuid::cuid2(),
+            "user_id": user_id,
+            "status": payload.status,
+        });
+
+        let _ = state
+            .amqp
+            .basic_publish(
+                "app.events",
+                routing_key,
+                lapin::options::BasicPublishOptions::default(),
+                serde_json::to_vec(&event).unwrap().as_ref(),
+                lapin::BasicProperties::default()
+                    .with_content_type("application/json".into())
+                    .with_delivery_mode(2),
+            )
+            .await;
+
+        Ok(StatusCode::OK)
+    } else {
+        Err(AuthError::NotFound)
+    }
 }

@@ -78,7 +78,7 @@ pub async fn start(state: Arc<AppState>) -> Result<(), SubscriptionError> {
     let mut consumer = channel
         .basic_consume(
             "subscription.communities",
-            "community-service-deletions",
+            "",
             BasicConsumeOptions::default(),
             FieldTable::default(),
         )

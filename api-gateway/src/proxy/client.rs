@@ -66,6 +66,8 @@ pub fn resolve_target_url(
         Some(&config.subscription_service_url)
     } else if path.starts_with("/user") {
         Some(&config.auth_service_url)
+    } else if path.starts_with("/plan") {
+        Some(&config.subscription_service_url)
     } else {
         None
     }?;

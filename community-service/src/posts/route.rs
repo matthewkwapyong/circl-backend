@@ -48,6 +48,9 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/{community_slug}/{post_id}", get(handler::get_single_post))
         .route("/{community_id}", get(handler::get_posts))
         .route("/{community_id}", post(handler::create_post))
+        .route("/admin/posts", get(handler::get_admin_posts))
+        .route("/admin/posts/{post_id}/lock", patch(handler::update_post_locked))
+        .route("/admin/posts/{post_id}", delete(handler::delete_post_admin))
         .layer(DefaultBodyLimit::disable())
         .layer(DefaultBodyLimit::max(51200))
 }

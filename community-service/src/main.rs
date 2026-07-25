@@ -15,7 +15,7 @@ mod middleware;
 // mod mqueue_service;
 mod posts;
 mod state;
-// mod bg_task;
+mod bg_task;
 mod telemetry;
 
 use dotenv::dotenv;
@@ -122,6 +122,12 @@ async fn main() -> Result<(), axum::Error> {
                 tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
             }
         }
+    });
+
+    // spawn trending calculator task
+    let trending_state = Arc::clone(&app_state);
+    tokio::spawn(async move {
+        bg_task::start_trending_calculator(trending_state).await;
     });
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8001").await.unwrap();

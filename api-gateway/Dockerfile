@@ -1,4 +1,7 @@
-FROM rust:1.96.1-slim AS builder
+FROM rust:1-slim-bookworm AS builder
+
+ARG DATABASE_URL
+ENV DATABASE_URL=$DATABASE_URL
 
 WORKDIR /app
 
@@ -32,7 +35,9 @@ RUN mkdir -p wallet-service/src && echo "fn main() {}" > wallet-service/src/main
 RUN mkdir -p api-gateway/src && echo "fn main() {}" > api-gateway/src/main.rs
 
 # Build dependencies only (cached layer)
-RUN cargo build --release -p api-gateway 2>/dev/null || true
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    cargo build --release -p api-gateway 2>/dev/null || true
 RUN rm -f api-gateway/src/main.rs
 
 # Copy real source
@@ -40,8 +45,12 @@ COPY shared/src shared/src
 COPY api-gateway/src api-gateway/src
 
 # Build real binary
-RUN touch api-gateway/src/main.rs && \
-    cargo build --release -p api-gateway
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    --mount=type=cache,id=api-gateway-target,target=/app/target \
+    touch api-gateway/src/main.rs && \
+    cargo build --release -p api-gateway && \
+    cp target/release/api-gateway /app/api-gateway
 
 # Production image
 FROM debian:bookworm-slim
@@ -53,7 +62,7 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-COPY --from=builder /app/target/release/api-gateway .
+COPY --from=builder /app/api-gateway .
 
 EXPOSE 3001
 

@@ -30,11 +30,13 @@ pub struct RefreshClaims {
     pub iat: i64,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Claims {
     pub sub: String,
     pub exp: usize,
     pub iat: usize,
+    #[serde(default)]
+    pub status: Option<String>,
 }
 pub async fn issue_tokens(
     user: &User,
@@ -43,7 +45,7 @@ pub async fn issue_tokens(
 ) -> anyhow::Result<AuthResponse> {
     let exp = Utc::now() + Duration::minutes(60);
 
-    let access_token = generate_access_token(&user.id, exp.timestamp() as usize)?;
+    let access_token = generate_access_token_with_status(&user.id, Some(&user.status), exp.timestamp() as usize)?;
 
     let refresh_token = issue_refresh_token(user, transaction, device).await?;
 
@@ -138,9 +140,18 @@ pub fn map_jwt_error(err: jsonwebtoken::errors::Error) -> AuthError {
 }
 
 pub fn generate_access_token(user: &str, exp: usize) -> Result<String, AuthError> {
+    generate_access_token_with_status(user, None, exp)
+}
+
+pub fn generate_access_token_with_status(
+    user: &str,
+    status: Option<&str>,
+    exp: usize,
+) -> Result<String, AuthError> {
     let now = chrono::Utc::now().timestamp() as usize;
     let claims = Claims {
         sub: user.to_string(),
+        status: status.map(|s| s.to_string()),
         iat: now,
         exp: exp,
     };

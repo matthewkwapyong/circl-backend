@@ -45,7 +45,7 @@ pub async fn get_posts(
             FROM community.posts p
             left join community.communities c on p.community_id = c.id
             left join community.votes v on v.target_id = p.id and v.user_id = $4
-            WHERE community_id = $1 AND p.created_at < $2
+            WHERE p.community_id = $1 AND p.created_at < $2 AND p.is_locked = false
             ORDER BY p.created_at DESC
             LIMIT $3"#,
             community_id,
@@ -93,7 +93,7 @@ pub async fn get_posts(
             FROM community.posts p
             left join community.communities c on p.community_id = c.id
             left join community.votes v on v.target_id = p.id and v.user_id = $3
-            WHERE p.community_id = $1 ORDER BY p.created_at DESC LIMIT $2
+            WHERE p.community_id = $1 AND p.is_locked = false ORDER BY p.created_at DESC LIMIT $2
             "#,
             community_id,
             pagination.limit,
@@ -147,7 +147,7 @@ pub async fn get_post(
             FROM community.posts p
             left join community.communities c on p.community_id = c.id
             left join community.votes v on v.target_id = p.id and v.user_id = $1
-            WHERE c.slug = $2 AND p.id = $3
+            WHERE c.slug = $2 AND p.id = $3 AND p.is_locked = false
             "#,
         user_id,
         community_slug,
@@ -951,5 +951,162 @@ pub async fn get_feed_posts(
             Ok(posts)
         }
     }
+}
+
+pub async fn get_admin_posts(
+    conn: &sqlx::PgPool,
+    search: Option<&str>,
+    community_id: Option<&str>,
+) -> Result<Vec<post_dto::AdminPostDto>, CommunityError> {
+    struct AdminPostRow {
+        id: String,
+        community_id: String,
+        community_name: Option<String>,
+        community_slug: Option<String>,
+        author_id: String,
+        title: Option<String>,
+        body: Option<String>,
+        likes: i32,
+        comment_count: i32,
+        is_pinned: bool,
+        is_locked: bool,
+        created_at: chrono::NaiveDateTime,
+    }
+
+    let rows = match (search, community_id) {
+        (Some(q), Some(cid)) => {
+            let pattern = format!("%{}%", q);
+            sqlx::query_as!(
+                AdminPostRow,
+                r#"
+                SELECT 
+                    p.id, p.community_id, c.name AS community_name, c.slug AS community_slug,
+                    p.author_id, p.title, p.body, p.likes, p.comment_count, p.is_pinned, p.is_locked, p.created_at
+                FROM community.posts p
+                LEFT JOIN community.communities c ON c.id = p.community_id
+                WHERE p.community_id = $2 AND (p.title ILIKE $1 OR p.body ILIKE $1 OR c.name ILIKE $1 OR c.slug ILIKE $1)
+                ORDER BY p.created_at DESC
+                LIMIT 100
+                "#,
+                pattern,
+                cid
+            )
+            .fetch_all(conn)
+            .await
+        }
+        (None, Some(cid)) => {
+            sqlx::query_as!(
+                AdminPostRow,
+                r#"
+                SELECT 
+                    p.id, p.community_id, c.name AS community_name, c.slug AS community_slug,
+                    p.author_id, p.title, p.body, p.likes, p.comment_count, p.is_pinned, p.is_locked, p.created_at
+                FROM community.posts p
+                LEFT JOIN community.communities c ON c.id = p.community_id
+                WHERE p.community_id = $1
+                ORDER BY p.created_at DESC
+                LIMIT 100
+                "#,
+                cid
+            )
+            .fetch_all(conn)
+            .await
+        }
+        (Some(q), None) => {
+            let pattern = format!("%{}%", q);
+            sqlx::query_as!(
+                AdminPostRow,
+                r#"
+                SELECT 
+                    p.id, p.community_id, c.name AS community_name, c.slug AS community_slug,
+                    p.author_id, p.title, p.body, p.likes, p.comment_count, p.is_pinned, p.is_locked, p.created_at
+                FROM community.posts p
+                LEFT JOIN community.communities c ON c.id = p.community_id
+                WHERE p.title ILIKE $1 OR p.body ILIKE $1 OR c.name ILIKE $1 OR c.slug ILIKE $1
+                ORDER BY p.created_at DESC
+                LIMIT 100
+                "#,
+                pattern
+            )
+            .fetch_all(conn)
+            .await
+        }
+        (None, None) => {
+            sqlx::query_as!(
+                AdminPostRow,
+                r#"
+                SELECT 
+                    p.id, p.community_id, c.name AS community_name, c.slug AS community_slug,
+                    p.author_id, p.title, p.body, p.likes, p.comment_count, p.is_pinned, p.is_locked, p.created_at
+                FROM community.posts p
+                LEFT JOIN community.communities c ON c.id = p.community_id
+                ORDER BY c.name ASC, p.created_at DESC
+                LIMIT 100
+                "#
+            )
+            .fetch_all(conn)
+            .await
+        }
+    }
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to fetch admin posts");
+        CommunityError::Internal
+    })?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| post_dto::AdminPostDto {
+            id: r.id,
+            community_id: r.community_id,
+            community_name: r.community_name,
+            community_slug: r.community_slug,
+            author_id: r.author_id,
+            title: r.title,
+            body: r.body,
+            likes: r.likes,
+            comment_count: r.comment_count,
+            is_pinned: r.is_pinned,
+            is_locked: r.is_locked,
+            created_at: r.created_at,
+        })
+        .collect())
+}
+
+pub async fn update_post_locked(
+    conn: &sqlx::PgPool,
+    post_id: &str,
+    is_locked: bool,
+) -> Result<bool, CommunityError> {
+    let res = sqlx::query!(
+        "UPDATE community.posts SET is_locked = $1, updated_at = now() WHERE id = $2",
+        is_locked,
+        post_id
+    )
+    .execute(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to update post is_locked");
+        CommunityError::Internal
+    })?;
+
+    Ok(res.rows_affected() > 0)
+}
+
+pub async fn delete_post_admin(
+    conn: &sqlx::PgPool,
+    post_id: &str,
+) -> Result<bool, CommunityError> {
+    let res = sqlx::query!(
+        "DELETE FROM community.posts WHERE id = $1",
+        post_id
+    )
+    .execute(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to delete post for admin");
+        CommunityError::Internal
+    })?;
+
+    Ok(res.rows_affected() > 0)
 }
 

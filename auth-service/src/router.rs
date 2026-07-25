@@ -4,7 +4,7 @@ use axum::response::IntoResponse;
 use axum::{
     Router,
     middleware::from_fn,
-    routing::{get, post},
+    routing::{get, post, patch},
 };
 
 use crate::middleware::auth::jwt_middleware;
@@ -63,6 +63,18 @@ pub fn auth_router() -> Router<Arc<AppState>> {
         .route(
             "/internal/users/{user_id}/full",
             get(controller::get_user_internal_full),
+        )
+        .route(
+            "/admin/metrics",
+            get(controller::get_admin_metrics).route_layer(from_fn(jwt_middleware)),
+        )
+        .route(
+            "/admin/users",
+            get(controller::get_admin_users).route_layer(from_fn(jwt_middleware)),
+        )
+        .route(
+            "/admin/users/{user_id}/status",
+            patch(controller::update_user_status).route_layer(from_fn(jwt_middleware)),
         )
 
     // .layer(
