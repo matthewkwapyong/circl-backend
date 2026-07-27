@@ -1076,6 +1076,62 @@ pub async fn delete_community_admin(
     Ok(res.rows_affected() > 0)
 }
 
+pub async fn search_communities_and_posts(
+    conn: &sqlx::PgPool,
+    query_str: &str,
+) -> Result<comm_dto::GlobalSearchResultDto, CommunityError> {
+    let pattern = format!("%{}%", query_str.trim());
+
+    let communities = sqlx::query_as!(
+        comm_dto::CommunitySearchItemDto,
+        r#"
+        SELECT id, name, slug, description, avatar_url, member_count, is_private
+        FROM community.communities
+        WHERE is_deleted = false 
+          AND is_private = false
+          AND (name ILIKE $1 OR slug ILIKE $1 OR description ILIKE $1)
+        ORDER BY member_count DESC
+        LIMIT 5
+        "#,
+        pattern
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to search communities");
+        CommunityError::Internal
+    })?;
+
+    let posts = sqlx::query_as!(
+        comm_dto::PostSearchItemDto,
+        r#"
+        SELECT 
+            p.id, p.community_id, c.name AS community_name, c.slug AS community_slug,
+            p.author_id, p.title, p.body, p.likes, p.comment_count, p.created_at
+        FROM community.posts p
+        JOIN community.communities c ON c.id = p.community_id
+        WHERE c.is_deleted = false 
+          AND c.is_private = false
+          AND p.is_locked = false
+          AND (p.title ILIKE $1 OR p.body ILIKE $1 OR c.name ILIKE $1 OR c.slug ILIKE $1)
+        ORDER BY p.likes DESC, p.created_at DESC
+        LIMIT 5
+        "#,
+        pattern
+    )
+    .fetch_all(conn)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "Failed to search posts");
+        CommunityError::Internal
+    })?;
+
+    Ok(comm_dto::GlobalSearchResultDto {
+        communities,
+        posts,
+    })
+}
+
 
 
 

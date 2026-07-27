@@ -1336,3 +1336,19 @@ pub async fn delete_community_admin(
     }
 }
 
+pub async fn search_handler(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<dto::SearchQuery>,
+) -> Result<impl IntoResponse, CommunityError> {
+    let q = query.q.unwrap_or_default();
+    if q.trim().is_empty() {
+        return Ok(Json(dto::GlobalSearchResultDto {
+            communities: vec![],
+            posts: vec![],
+        }));
+    }
+
+    let results = db::search_communities_and_posts(&state.db, &q).await?;
+    Ok(Json(results))
+}
+

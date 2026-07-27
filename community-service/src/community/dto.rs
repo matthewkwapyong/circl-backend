@@ -334,3 +334,39 @@ pub struct AdminCommunityDto {
 pub struct UpdateCommunityPrivacyDto {
     pub is_private: bool,
 }
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SearchQuery {
+    pub q: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct CommunitySearchItemDto {
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+    pub description: Option<String>,
+    pub avatar_url: Option<String>,
+    pub member_count: i32,
+    pub is_private: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PostSearchItemDto {
+    pub id: String,
+    pub community_id: String,
+    pub community_name: Option<String>,
+    pub community_slug: Option<String>,
+    pub author_id: String,
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub likes: i32,
+    pub comment_count: i32,
+    pub created_at: chrono::NaiveDateTime,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct GlobalSearchResultDto {
+    pub communities: Vec<CommunitySearchItemDto>,
+    pub posts: Vec<PostSearchItemDto>,
+}

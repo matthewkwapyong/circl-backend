@@ -14,6 +14,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/suggested", get(handler::get_suggested_communities))
         .route("/active", get(handler::get_active_communities))
         .route("/explore", get(handler::get_explore_feed))
+        .route("/search", get(handler::search_handler))
         .route("/{id}", get(handler::get_community))
        	.route("/{id}", patch(handler::update_community))
        	.route("/{id}", delete(handler::delete_community))
