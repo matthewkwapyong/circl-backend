@@ -32,7 +32,6 @@ impl Connections {
     }
 
     pub fn send(&self, user_id: &str, message: &str) {
-        println!("\n\n\n\n\n\n\n\n\n got a sent req");
         if let Some(sender) = self.inner.get(user_id) {
             sender.send(message.to_string()).ok();
         }

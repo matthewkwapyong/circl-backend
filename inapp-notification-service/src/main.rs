@@ -68,15 +68,15 @@ async fn main() -> Result<(), axum::Error> {
         .load()
         .await;
     let client =
-        redis::Client::open("redis://127.0.0.1:6379").expect("Failed to open redis client");
+        redis::Client::open(app_config.redis_url.as_str()).expect("Failed to open redis client");
     let mut con = client.get_connection().map_err(|er| {
-        println!("\n\n\n\n\n\n\n {}", er);
+        tracing::error!(error = %er, "Failed to get redis connection");
     });
 
     let connection_manager = redis::aio::ConnectionManager::new(client)
         .await
         .map_err(|er| {
-            println!("\n\n\n\n\n\n\n {}", er);
+            tracing::error!(error = %er, "Failed to create redis connection manager");
         })
         .expect("Failed create redis connection manager");
 

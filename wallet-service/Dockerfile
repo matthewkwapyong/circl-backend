@@ -65,6 +65,6 @@ WORKDIR /app
 
 COPY --from=builder /app/wallet-service .
 
-EXPOSE 3004
+EXPOSE 8004
 
 CMD ["./wallet-service"]

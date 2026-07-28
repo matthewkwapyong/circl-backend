@@ -65,6 +65,6 @@ WORKDIR /app
 
 COPY --from=builder /app/subscription-service .
 
-EXPOSE 3003
+EXPOSE 8002
 
 CMD ["./subscription-service"]

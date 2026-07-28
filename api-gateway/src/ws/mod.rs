@@ -46,7 +46,6 @@ pub async fn ws_proxy_handler(
             .replace("https://", "wss://"),
         query.token
     );
-    println!("inapp_ws_url: {}", inapp_ws_url);
 
     let mut request = inapp_ws_url.into_client_request().unwrap();
     request
@@ -70,7 +69,6 @@ async fn bridge_websocket(
 ) -> Result<(), Box<dyn std::error::Error>> {
     // connect to inapp-service WebSocket
     let (inapp_socket, _) = connect_async(inapp_url).await?;
-    println!("\n\n\n gooooooood");
     let (mut client_sink, mut client_stream) = client_socket.split();
     let (mut inapp_sink, mut inapp_stream) = inapp_socket.split();
 
@@ -99,7 +97,6 @@ async fn bridge_websocket(
         while let Some(msg) = inapp_stream.next().await {
             match msg {
                 Ok(tokio_tungstenite::tungstenite::Message::Text(text)) => {
-                    println!("inapp_to_client: text={}", text);
                     client_sink
                         .send(axum::extract::ws::Message::Text(text.to_string().into()))
                         .await

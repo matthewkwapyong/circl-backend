@@ -65,6 +65,6 @@ WORKDIR /app
 
 COPY --from=builder /app/auth-service .
 
-EXPOSE 3001
+EXPOSE 8000
 
 CMD ["./auth-service"]

@@ -64,6 +64,6 @@ WORKDIR /app
 
 COPY --from=builder /app/api-gateway .
 
-EXPOSE 3001
+EXPOSE 7999
 
 CMD ["./api-gateway"]

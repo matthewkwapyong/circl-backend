@@ -82,7 +82,7 @@ services:
         - DATABASE_URL=postgres://postgres:matthew@host.docker.internal/real
     restart: unless-stopped
     ports:
-      - "3000:3000"             # only gateway is exposed
+      - "7999:7999"             # only gateway is exposed
     env_file:
       - api-gateway/.env        # load env vars from file
     extra_hosts:
@@ -94,11 +94,12 @@ services:
         condition: service_healthy
       
     environment:
-      AUTH_SERVICE_URL: http://auth-service:3001
-      COMMUNITY_SERVICE_URL: http://community-service:3002
-      SUBSCRIPTION_SERVICE_URL: http://subscription-service:3003
-      INAPP_SERVICE_URL: http://inapp-notification-service:3004
-      WALLET_SERVICE_URL: http://wallet-service:3005
+      DATABASE_URL: postgres://postgres:matthew@host.docker.internal/real
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMMUNITY_SERVICE_URL: http://community-service:8001
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8002
+      INAPP_SERVICE_URL: http://inapp-notification-service:8003
+      WALLET_SERVICE_URL: http://wallet-service:8004
 
   auth-service:
     build:
@@ -121,6 +122,11 @@ services:
       DATABASE_URL: postgres://postgres:matthew@host.docker.internal/real
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMMUNITY_SERVICE_URL: http://community-service:8001
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8002
+      INAPP_SERVICE_URL: http://inapp-notification-service:8003
+      WALLET_SERVICE_URL: http://wallet-service:8004
 
   community-service:
     build:
@@ -143,6 +149,11 @@ services:
       DATABASE_URL: postgres://postgres:matthew@host.docker.internal/real
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMMUNITY_SERVICE_URL: http://community-service:8001
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8002
+      INAPP_SERVICE_URL: http://inapp-notification-service:8003
+      WALLET_SERVICE_URL: http://wallet-service:8004
 
   subscription-service:
     build:
@@ -161,7 +172,13 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://postgres:matthew@host.docker.internal/real
+      REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMMUNITY_SERVICE_URL: http://community-service:8001
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8002
+      INAPP_SERVICE_URL: http://inapp-notification-service:8003
+      WALLET_SERVICE_URL: http://wallet-service:8004
 
   email-service:
     build:
@@ -180,7 +197,13 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://postgres:matthew@host.docker.internal/real
+      REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMMUNITY_SERVICE_URL: http://community-service:8001
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8002
+      INAPP_SERVICE_URL: http://inapp-notification-service:8003
+      WALLET_SERVICE_URL: http://wallet-service:8004
 
   inapp-notification-service:
     build:
@@ -203,6 +226,11 @@ services:
       DATABASE_URL: postgres://postgres:matthew@host.docker.internal/real
       REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMMUNITY_SERVICE_URL: http://community-service:8001
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8002
+      INAPP_SERVICE_URL: http://inapp-notification-service:8003
+      WALLET_SERVICE_URL: http://wallet-service:8004
 
   wallet-service:
     build:
@@ -221,7 +249,13 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://postgres:matthew@host.docker.internal/real
+      REDIS_URL: redis://redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMMUNITY_SERVICE_URL: http://community-service:8001
+      SUBSCRIPTION_SERVICE_URL: http://subscription-service:8002
+      INAPP_SERVICE_URL: http://inapp-notification-service:8003
+      WALLET_SERVICE_URL: http://wallet-service:8004
 
 # ── Volumes ─────────────────────────────────
 # named volumes persist data between container restarts

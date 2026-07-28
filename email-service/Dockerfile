@@ -65,6 +65,6 @@ WORKDIR /app
 
 COPY --from=builder /app/email-service .
 
-EXPOSE 3006
+EXPOSE 8006
 
 CMD ["./email-service"]

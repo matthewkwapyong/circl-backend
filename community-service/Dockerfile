@@ -65,6 +65,6 @@ WORKDIR /app
 
 COPY --from=builder /app/community-service .
 
-EXPOSE 3002
+EXPOSE 8001
 
 CMD ["./community-service"]

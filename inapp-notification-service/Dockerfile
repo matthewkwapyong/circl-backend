@@ -64,6 +64,6 @@ WORKDIR /app
 
 COPY --from=builder /app/inapp-notification-service .
 
-EXPOSE 3004
+EXPOSE 8003
 
 CMD ["./inapp-notification-service"]

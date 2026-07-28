@@ -54,7 +54,6 @@ pub async fn create_plan(
         .ok_or(SubscriptionError::Forbidden)?;
 
     if secret != state.config.internal_secret {
-    	println!("Internal secret mismatch: {}", secret);
         return Err(SubscriptionError::Forbidden);
     }
 

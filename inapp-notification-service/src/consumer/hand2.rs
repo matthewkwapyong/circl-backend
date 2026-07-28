@@ -5,7 +5,6 @@ use serde_json::Value;
 use shared::inapp_events::InAppEvent;
 use std::sync::Arc;
 pub async fn process_message(state: &Arc<AppState>, data: &[u8]) -> Result<(), InappError> {
-    println!("\n\n\n\n\n\n\n\n\n Message");
     // 1. parse event
     let event: InAppEvent = serde_json::from_slice(data).map_err(|e| {
         tracing::error!(error = %e, "Failed to parse inapp event");

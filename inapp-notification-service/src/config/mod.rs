@@ -1,7 +1,7 @@
 #[derive(Clone)]
 pub struct Config {
     pub database_url: String,
-    // pub redis_url: String,
+    pub redis_url: String,
     pub jwt_access_secret: String,
     pub jwt_refresh_secret: String,
     pub trust_proxy: bool,
@@ -25,7 +25,7 @@ impl Config {
             jwt_access_secret: std::env::var("JWT_SECRET").expect("JWT_ACCESS_SECRET missing"),
             jwt_refresh_secret: std::env::var("JWT_REFRESH_SECRET")
                 .expect("JWT_REFRESH_SECRET missing"),
-            // redis_url: std::env::var("REDIS_URL").expect("REDIS_URL missing"),
+            redis_url: std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string()),
             r2_access_key_id: std::env::var("R2_ACCESS_KEY_ID").expect("R2_ACCESS_KEY_ID missing"),
             r2_secret_access_key: std::env::var("R2_SECRET_ACCESS_KEY")
                 .expect("R2_SECRET_ACCESS_KEY missing"),

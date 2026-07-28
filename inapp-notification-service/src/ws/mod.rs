@@ -61,7 +61,6 @@ pub async fn ws_handler(
     headers: axum::http::HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<impl IntoResponse, InappError> {
-    println!("inapp_ws_handler: token={}", query.token);
     let user_id = headers
         .get("x-user-id")
         .and_then(|v| v.to_str().ok())
