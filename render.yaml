@@ -1,76 +1,42 @@
 services:
-  # ── API Gateway (Public Web Service) ─────────────────────────────────────────
+  # ── Unified Backend Web Service (All Microservices in 1 Container) ──────────
   - type: web
-    name: api-gateway
+    name: circl-backend
     env: docker
-    dockerfilePath: api-gateway/Dockerfile
+    dockerfilePath: Dockerfile
     dockerContext: .
     plan: starter
     region: oregon
     envVars:
       - key: PORT
         value: 7999
+      - key: APP_ENV
+        value: production
+      - key: RUST_LOG
+        value: info
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
         sync: false
       - key: RABBITMQ_URL
         sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: INTERNAL_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: FRONT_END_URL
+        sync: false
       - key: AUTH_SERVICE_URL
-        value: http://auth-service:8000
+        value: http://localhost:8000
       - key: COMMUNITY_SERVICE_URL
-        value: http://community-service:8001
+        value: http://localhost:8001
       - key: SUBSCRIPTION_SERVICE_URL
-        value: http://subscription-service:8002
+        value: http://localhost:8002
       - key: INAPP_SERVICE_URL
-        value: http://inapp-notification-service:8003
+        value: http://localhost:8003
       - key: WALLET_SERVICE_URL
-        value: http://wallet-service:8004
-
-  # ── Auth Service (Private Web Service) ──────────────────────────────────────
-  - type: pserv
-    name: auth-service
-    env: docker
-    dockerfilePath: auth-service/Dockerfile
-    dockerContext: .
-    plan: starter
-
-  # ── Community Service (Private Web Service) ─────────────────────────────────
-  - type: pserv
-    name: community-service
-    env: docker
-    dockerfilePath: community-service/Dockerfile
-    dockerContext: .
-    plan: starter
-
-  # ── Subscription Service (Private Web Service) ──────────────────────────────
-  - type: pserv
-    name: subscription-service
-    env: docker
-    dockerfilePath: subscription-service/Dockerfile
-    dockerContext: .
-    plan: starter
-
-  # ── Email Service (Private Web Service) ─────────────────────────────────────
-  - type: pserv
-    name: email-service
-    env: docker
-    dockerfilePath: email-service/Dockerfile
-    dockerContext: .
-    plan: starter
-
-  # ── In-App Notification Service (Private Web Service) ───────────────────────
-  - type: pserv
-    name: inapp-notification-service
-    env: docker
-    dockerfilePath: inapp-notification-service/Dockerfile
-    dockerContext: .
-    plan: starter
-
-  # ── Wallet Service (Private Web Service) ─────────────────────────────────────
-  - type: pserv
-    name: wallet-service
-    env: docker
-    dockerfilePath: wallet-service/Dockerfile
-    dockerContext: .
-    plan: starter
+        value: http://localhost:8004
