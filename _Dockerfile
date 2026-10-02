@@ -13,6 +13,10 @@ RUN apt-get update && apt-get install -y \
 # Copy full workspace source
 COPY . .
 
+# Build-time database URL for sqlx compile-time query verification
+ARG DATABASE_URL
+ENV DATABASE_URL=$DATABASE_URL
+
 # Build all release binaries
 RUN cargo build --release
 
