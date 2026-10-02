@@ -9,18 +9,8 @@ RUN apt-get update && apt-get install -y \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy cargo configuration files
-COPY Cargo.toml Cargo.lock ./
-
-# Copy all source files
-COPY shared shared
-COPY api-gateway api-gateway
-COPY auth-service auth-service
-COPY community-service community-service
-COPY subscription-service subscription-service
-COPY email-service email-service
-COPY inapp-notification-service inapp-notification-service
-COPY wallet-service wallet-service
+# Copy full workspace source
+COPY . .
 
 # Build all release binaries
 RUN cargo build --release
