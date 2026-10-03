@@ -30,7 +30,7 @@ pub struct AppState {
 #[tokio::main]
 async fn main() -> Result<(), NotificationError> {
     dotenv().ok();
-    shared::init_crypto_provider();
+    let _ = rustls::crypto::ring::default_provider().install_default();
 
     let config = Config::from_env();
     telemetry::init_telemetry("email-service", &config.otlp_endpoint);

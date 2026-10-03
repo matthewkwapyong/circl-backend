@@ -25,7 +25,7 @@ use crate::error::WalletError;
 #[tokio::main]
 async fn main() -> Result<(), WalletError> {
     dotenv().ok();
-    shared::init_crypto_provider();
+    let _ = rustls::crypto::ring::default_provider().install_default();
 
 
     let config = config::Config::from_env();

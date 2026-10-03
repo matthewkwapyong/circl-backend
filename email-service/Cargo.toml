@@ -31,6 +31,8 @@ lapin = { workspace = true }
 url = { workspace = true }
 tokio-stream = { workspace = true }
 shared = { path = "../shared" }
+rustls = { workspace = true }
+
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true

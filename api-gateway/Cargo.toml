@@ -39,6 +39,8 @@ image = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 aws-config = { workspace = true }
 shared = { path = "../shared" }
+rustls = { workspace = true }
+
 bigdecimal = { workspace = true }
 tokio-stream = { workspace = true }
 bytes = "1.12.0"

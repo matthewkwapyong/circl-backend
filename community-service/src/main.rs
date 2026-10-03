@@ -30,7 +30,7 @@ use aws_sdk_s3 as s3;
 #[tokio::main]
 async fn main() -> Result<(), axum::Error> {
     dotenv().ok();
-    shared::init_crypto_provider();
+    let _ = rustls::crypto::ring::default_provider().install_default();
 
     let app_config = config::Config::from_env();
     telemetry::init_telemetry("community-service", &app_config.otlp_endpoint);
