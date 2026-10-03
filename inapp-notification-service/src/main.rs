@@ -71,16 +71,10 @@ async fn main() -> Result<(), axum::Error> {
         .await;
     let client =
         redis::Client::open(app_config.redis_url.as_str()).expect("Failed to open redis client");
-    let mut con = client.get_connection().map_err(|er| {
-        tracing::error!(error = %er, "Failed to get redis connection");
-    });
 
     let connection_manager = redis::aio::ConnectionManager::new(client)
         .await
-        .map_err(|er| {
-            tracing::error!(error = %er, "Failed to create redis connection manager");
-        })
-        .expect("Failed create redis connection manager");
+        .expect("Failed to create redis connection manager");
 
     let app_state = Arc::new(AppState {
         db: pool,
