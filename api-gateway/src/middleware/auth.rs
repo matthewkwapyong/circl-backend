@@ -7,7 +7,7 @@ use jsonwebtoken::{DecodingKey, Validation, decode};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 const PUBLIC_ROUTES: &[&'static str] = &[
-    "/auth/signup",
+    "/auth/register",
     "/auth/login",
     "/auth/refresh",
     "/auth/verify-email",
