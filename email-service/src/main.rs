@@ -30,6 +30,8 @@ pub struct AppState {
 #[tokio::main]
 async fn main() -> Result<(), NotificationError> {
     dotenv().ok();
+    shared::init_crypto_provider();
+
     let config = Config::from_env();
     telemetry::init_telemetry("email-service", &config.otlp_endpoint);
 

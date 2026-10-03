@@ -19,6 +19,8 @@ use crate::state::AppState;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenv::dotenv().ok();
+    shared::init_crypto_provider();
+
     let config = config::Config::from_env();
     telemetry::init_telemetry("api-gateway", &config.otlp_endpoint);
 

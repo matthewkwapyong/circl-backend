@@ -28,6 +28,8 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> Result<(), axum::Error> {
     dotenv().ok();
+    shared::init_crypto_provider();
+
     let app_config = config::Config::from_env();
     telemetry::init_telemetry("subscription-service", &app_config.otlp_endpoint);
 

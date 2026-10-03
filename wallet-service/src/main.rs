@@ -25,6 +25,8 @@ use crate::error::WalletError;
 #[tokio::main]
 async fn main() -> Result<(), WalletError> {
     dotenv().ok();
+    shared::init_crypto_provider();
+
 
     let config = config::Config::from_env();
     telemetry::init_telemetry("wallet-service", &config.otlp_endpoint);

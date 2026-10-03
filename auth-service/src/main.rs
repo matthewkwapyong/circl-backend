@@ -40,6 +40,8 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 #[tokio::main]
 async fn main() -> Result<(), axum::Error> {
     dotenv().ok();
+    shared::init_crypto_provider();
+
     
     let app_config = Config::from_env();
     telemetry::init_telemetry("auth-service", &app_config.otlp_endpoint);
