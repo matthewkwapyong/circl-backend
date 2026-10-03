@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE subscription.subscriptions SET status = 'pending', plan_id=$2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9590b0ef78fe7aadbafd8f28a6adf5784e059cf7da19dabc665c9cfd1743b73c"
+}

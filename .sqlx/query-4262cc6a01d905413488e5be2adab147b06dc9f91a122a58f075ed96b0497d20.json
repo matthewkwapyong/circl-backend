@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM subscription.subscription_plans\n            WHERE community_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4262cc6a01d905413488e5be2adab147b06dc9f91a122a58f075ed96b0497d20"
+}

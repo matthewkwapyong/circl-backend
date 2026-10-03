@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inapp.notifications_v2 SET is_read = true WHERE recipient_id = $1 AND is_read = false",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62ba2e5b029a0df28021721316300f496bfd30d8f4b4eb2e2f672f361c35c880"
+}

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    INSERT INTO wallet.ledger_entries (id, wallet_id, type, amount, currency, description, reference)\n                    VALUES ($1, $2, $3, $4, $5, $6, $7)\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Numeric",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d2a259b578fd08a4111310d0d0d3d0ba41da00fa8a50e401496732a54e7c2a1"
+}

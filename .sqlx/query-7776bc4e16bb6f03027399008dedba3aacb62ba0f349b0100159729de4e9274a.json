@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n           UPDATE user_tokens SET used = true\n           WHERE user_id = $1\n           AND token_type = 'password_reset'\n           AND used = false\n           ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7776bc4e16bb6f03027399008dedba3aacb62ba0f349b0100159729de4e9274a"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification.notification_log\n                             (id, event_id, recipient_email, event_type, status, error, sent_at)\n                             VALUES ($1, $2, $3, $4, 'failed', $5, now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e5c66094ea23b03e08ad711faba99667f8c1314b2bfd3015f11ac1b4f2fe9c03"
+}

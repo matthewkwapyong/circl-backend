@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE community.communities SET is_deleted = TRUE, deleted_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b19098c9ebfdcf8e51a5f5d1639f56b954b9e145d9a828fcabb7201b4be82137"
+}

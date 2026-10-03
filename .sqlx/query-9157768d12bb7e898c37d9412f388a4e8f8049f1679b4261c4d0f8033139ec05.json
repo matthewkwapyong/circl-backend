@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n       \t\tSELECT\n        \t\tCOALESCE(SUM(CASE WHEN type = 'credit' THEN amount ELSE 0 END), 0) -\n         \t\tCOALESCE(SUM(CASE WHEN type = 'debit' THEN amount ELSE 0 END), 0)\n        \tAS balance\n        \tFROM wallet.ledger_entries\n        \tWHERE wallet_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "balance",
+        "type_info": "Numeric"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9157768d12bb7e898c37d9412f388a4e8f8049f1679b4261c4d0f8033139ec05"
+}

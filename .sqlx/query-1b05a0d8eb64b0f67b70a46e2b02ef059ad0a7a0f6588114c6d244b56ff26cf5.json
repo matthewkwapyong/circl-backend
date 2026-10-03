@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n      \tUPDATE community.communities SET member_count = member_count - 1 where id = $1 AND is_deleted = false\n      ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b05a0d8eb64b0f67b70a46e2b02ef059ad0a7a0f6588114c6d244b56ff26cf5"
+}

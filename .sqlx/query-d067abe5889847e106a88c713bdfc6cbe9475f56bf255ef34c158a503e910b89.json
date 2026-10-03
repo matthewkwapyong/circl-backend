@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE subscription.member_access SET has_access = FALSE where user_id = $1 and community_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d067abe5889847e106a88c713bdfc6cbe9475f56bf255ef34c158a503e910b89"
+}

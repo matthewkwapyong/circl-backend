@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n    \tINSERT INTO community.communities (id,owner_id,name,slug, description,avatar_url,banner_url,is_private,is_paid)\n    \tVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c05f30b0fab6d53b9a1ef042b053d39a6bd4eae7b41dc40d0be1d6afb942132"
+}

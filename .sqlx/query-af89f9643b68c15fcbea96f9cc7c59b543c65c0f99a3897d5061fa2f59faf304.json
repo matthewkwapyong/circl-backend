@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO subscription.processed_webhook_events (paystack_reference) VALUES ($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "af89f9643b68c15fcbea96f9cc7c59b543c65c0f99a3897d5061fa2f59faf304"
+}

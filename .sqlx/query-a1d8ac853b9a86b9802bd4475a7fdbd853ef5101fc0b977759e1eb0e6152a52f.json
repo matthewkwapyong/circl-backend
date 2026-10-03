@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE community.members SET role = $1, state = $2\n            WHERE community_id = $3 AND user_id = $4\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a1d8ac853b9a86b9802bd4475a7fdbd853ef5101fc0b977759e1eb0e6152a52f"
+}

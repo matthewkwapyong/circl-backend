@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, paystack_subscription_code, paystack_email_token\n                                       FROM subscription.subscriptions\n                                       WHERE user_id = $1 AND status = 'cancelled'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "paystack_subscription_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "paystack_email_token",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "114daf5ba6c83bfaf5d4a4dfac29c2eb58fc05a94057cf8b8e618ceb560ebc52"
+}

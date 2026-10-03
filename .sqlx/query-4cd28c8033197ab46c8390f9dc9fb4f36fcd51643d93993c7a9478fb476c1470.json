@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE wallet.withdrawals SET status = 'failed', failure_reason = $1, updated_at = now() WHERE id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4cd28c8033197ab46c8390f9dc9fb4f36fcd51643d93993c7a9478fb476c1470"
+}

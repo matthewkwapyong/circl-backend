@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n    \tINSERT INTO community.members(community_id,user_id,role,state)\n     \tVALUES ($1,$2,$3,$4)\n    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a557d608ad66189d5e230586c49fe57d89df5f23486d9b6c52b83d0251c2aab"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO wallet.wallets (id, owner_id, currency) VALUES ($1, $2, 'NGN')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "055bdec029c3b5f7644bd649311c887fe4eb7735afc41a4e3cc6250eb35f7b2d"
+}

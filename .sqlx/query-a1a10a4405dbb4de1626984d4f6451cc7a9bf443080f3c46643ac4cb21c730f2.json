@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT \n                ct.tag_name,\n                c.id, c.owner_id, c.name, c.slug, c.description, c.avatar_url, c.banner_url, c.is_private, c.is_paid, c.member_count, c.created_at, c.updated_at\n            FROM community.community_tags ct\n            JOIN community.communities c ON c.id = ct.community_id\n            WHERE c.is_deleted = false\n              AND c.is_private = false\n              AND c.is_paid = false\n            ORDER BY ct.tag_name ASC, c.member_count DESC, c.created_at DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tag_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "avatar_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "banner_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "is_private",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "is_paid",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "member_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_at",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a1a10a4405dbb4de1626984d4f6451cc7a9bf443080f3c46643ac4cb21c730f2"
+}

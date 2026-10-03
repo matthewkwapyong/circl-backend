@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT pm.id\n        FROM community.post_media pm\n        JOIN community.posts p ON p.id = pm.post_id\n        WHERE p.community_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a3657b3ef01f7461cdea525057999fad0e902553d5b478d175d27360fc01e32e"
+}

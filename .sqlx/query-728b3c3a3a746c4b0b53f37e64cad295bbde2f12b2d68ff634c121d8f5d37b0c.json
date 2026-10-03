@@ -1,0 +1,106 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT \n            p.id,\n            p.community_id,\n            c.name AS community_name,\n            c.slug AS community_slug,\n            c.avatar_url AS community_avatar_url,\n            p.author_id,\n            u.username AS author_username,\n            u.avatar_url AS author_avatar_url,\n            p.post_type,\n            p.title,\n            p.body,\n            p.link_url,\n            p.likes,\n            p.comment_count,\n            p.created_at\n        FROM community.posts p\n        JOIN community.communities c ON c.id = p.community_id\n        LEFT JOIN community.users u ON u.id = p.author_id\n        WHERE c.is_deleted = false\n          AND c.is_private = false\n          AND c.is_paid = false\n          AND p.is_locked = false\n        ORDER BY (p.likes * 2 + p.comment_count * 5) DESC, p.created_at DESC\n        LIMIT $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "community_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "community_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "community_slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "community_avatar_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "author_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "author_username",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "author_avatar_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "post_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "link_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "likes",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 13,
+        "name": "comment_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "728b3c3a3a746c4b0b53f37e64cad295bbde2f12b2d68ff634c121d8f5d37b0c"
+}

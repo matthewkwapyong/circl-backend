@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE subscription.subscriptions SET status = 'cancelled', cancelled_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "568354a087ff5d50eee087b484785f048bc2b8d94c95243ed21169fff25fd949"
+}

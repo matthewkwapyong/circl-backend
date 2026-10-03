@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE subscription.subscription_plans\n                SET is_active = FALSE, updated_at = NOW()\n                WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0826f175fc4273a7b7031745e0d8f2bcfda295b10f883f975205cd71ecc464d"
+}

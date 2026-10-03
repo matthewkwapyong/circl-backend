@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM community.votes WHERE target_id = $1 AND user_id = $2 AND target_type = 'comment'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1dcfe2cf2c6d2789c804b70afd74777f89479c4251b7d6378db120947e683ae8"
+}

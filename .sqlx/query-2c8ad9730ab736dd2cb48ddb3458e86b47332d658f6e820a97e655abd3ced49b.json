@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM community.members\n                 WHERE user_id = $1 AND community_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2c8ad9730ab736dd2cb48ddb3458e86b47332d658f6e820a97e655abd3ced49b"
+}

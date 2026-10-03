@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n       \tUPDATE community.members SET role = $1\n        WHERE community_id = $2 AND user_id = $3\n    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5dcc07313091b32cfd450651980ab70b146c3d7a143bd1b3a6c2d930035d3157"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE subscription.subscriptions\n        SET paystack_subscription_code = $1, paystack_email_token = $2\n        WHERE id = (\n            SELECT id FROM subscription.subscriptions\n            WHERE paystack_customer_code = $3 AND status = 'pending'\n            ORDER BY created_at DESC LIMIT 1\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "987d40d10b69350f2956f35503bc74c0fd5ea447353f779a321b7871f1e2d1de"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE community.communities SET is_private = $1, updated_at = now() WHERE id = $2 AND is_deleted = false",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dcd206dd54eb28604f6816bb33d640e25801b9a6222d783774b7056c2514b245"
+}

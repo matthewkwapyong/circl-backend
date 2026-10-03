@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO community.members (community_id, user_id, role, state, joined_at)\n        VALUES ($1, $2, 'member', 'accepted', now())\n        ON CONFLICT (community_id, user_id)\n        DO UPDATE SET role = 'member', state = 'accepted'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7991c5bdcd0f08f2668091ed6f5081bfffa8e7ae2af76088d32a574fb8643083"
+}

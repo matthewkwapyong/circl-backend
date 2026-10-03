@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE community.community_settings\n        SET\n            allow_posts = COALESCE($1, allow_posts),\n            allow_comments = COALESCE($2, allow_comments)\n        WHERE community_id = $3\n    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "082757105a5b86604db9c08640b39970da94820bd9bb3cd142f33778be27c1d9"
+}

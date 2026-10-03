@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT * FROM subscription.subscriptions\n        WHERE user_id = $1 AND community_id = $2 AND status = 'active'\n        ORDER BY created_at DESC\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "community_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "plan_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "interval",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "paystack_subscription_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "paystack_customer_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "paystack_email_token",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "current_period_start",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 10,
+        "name": "current_period_end",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 11,
+        "name": "cancelled_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 13,
+        "name": "updated_at",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "0ea308f4ae014f2132b8f34e6ff50c003da0e9593ac81818bbab985326c383a3"
+}

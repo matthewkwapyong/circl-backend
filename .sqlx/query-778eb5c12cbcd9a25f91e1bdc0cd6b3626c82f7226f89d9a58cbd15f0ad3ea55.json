@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO refresh_tokens\n         (id, user_id, token_hash, expires_at, previous_token_id, device_fingerprint, user_agent, ip_address)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "778eb5c12cbcd9a25f91e1bdc0cd6b3626c82f7226f89d9a58cbd15f0ad3ea55"
+}

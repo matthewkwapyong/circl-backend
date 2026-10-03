@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n                p.*,\n                c.slug AS slug,\n                (v.user_id IS NOT NULL) AS is_liked,\n                (\n                    SELECT jsonb_agg(jsonb_build_object(\n                        'id', pm.id,\n                        'post_id', pm.post_id,\n                        'media_type', pm.media_type,\n                        'url', pm.url,\n                        'position', pm.position\n                    ))\n                    FROM community.post_media pm\n                    WHERE pm.post_id = p.id\n                ) AS \"media!: Option<Json<Vec<PostMedia>>>\",\n                (\n                    SELECT jsonb_build_object(\n                        'id', u.id,\n                        'username', u.username\n                    )\n                    FROM community.users u\n                    WHERE u.id = p.author_id\n                ) AS \"author!: Option<Json<dto::user::User>>\"\n\n                FROM community.posts p\n                JOIN community.members m ON p.community_id = m.community_id\n                LEFT JOIN community.communities c ON p.community_id = c.id\n                LEFT JOIN community.votes v ON v.target_id = p.id AND v.user_id = $1\n                WHERE m.user_id = $1 AND c.is_deleted = false AND m.state = 'accepted'\n                ORDER BY p.created_at DESC\n                LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "community_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "author_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "post_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "link_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "likes",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "comment_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "is_pinned",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "is_locked",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 13,
+        "name": "slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "is_liked",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 15,
+        "name": "media!: Option<Json<Vec<PostMedia>>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 16,
+        "name": "author!: Option<Json<dto::user::User>>",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "62746ea48125e010cf69787d5114d11f6e88b664cbd8559b4fd6e66ba4070549"
+}

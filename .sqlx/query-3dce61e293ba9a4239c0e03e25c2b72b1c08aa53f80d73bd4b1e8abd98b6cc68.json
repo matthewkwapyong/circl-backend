@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE user_tokens set used = true WHERE user_id = $1 AND token_type = 'email_verification' AND used = false ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3dce61e293ba9a4239c0e03e25c2b72b1c08aa53f80d73bd4b1e8abd98b6cc68"
+}

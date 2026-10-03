@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE subscription.subscriptions SET status = 'past_due' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d0760a941564bb7174cadd142b5ac29f55f4cf1e9f48ae4558a0e5f4e591845c"
+}

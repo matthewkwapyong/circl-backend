@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO community.votes (target_id, user_id, target_type, value) VALUES ($1, $2, 'comment', 1)\n              ON CONFLICT (target_id, user_id,target_type) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bbf0e9410b27ba175289ce71862dddb39fe612389f57391d7a05d9f5685d14aa"
+}

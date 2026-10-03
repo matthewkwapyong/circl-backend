@@ -1,0 +1,85 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            c.* ,\n            (v.user_id IS NOT NULL) AS is_liked,\n           \tjsonb_build_object(\n                  'id', u.id,\n                  'username', u.username\n                ) as \"author!: Option<Json<dto::user::User>>\"\n            FROM community.comments c\n           \tleft join community.users u on u.id = c.author_id\n            left join community.votes v on v.target_id = c.id and v.user_id = $1\n            WHERE post_id = $2  AND c.parent_id = $3 ORDER BY id ASC LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "post_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "author_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "parent_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "likes",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_deleted",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 8,
+        "name": "updated_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 9,
+        "name": "is_liked",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "author!: Option<Json<dto::user::User>>",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "d94e141e41a3b6957afa8518fcec2ccb43ca6bb0d649e126bb5dfdd074009b23"
+}

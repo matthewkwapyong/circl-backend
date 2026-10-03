@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE wallet.withdrawals SET status = 'completed', updated_at = now() WHERE paystack_transfer_code = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5ce11a6fc9fa52d4fa0d3c51cb6e365d65720e7599ff534985d64a6391e0f1d6"
+}

@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT \n                    p.id, p.community_id, c.name AS community_name, c.slug AS community_slug,\n                    p.author_id, p.title, p.body, p.likes, p.comment_count, p.is_pinned, p.is_locked, p.created_at\n                FROM community.posts p\n                LEFT JOIN community.communities c ON c.id = p.community_id\n                ORDER BY c.name ASC, p.created_at DESC\n                LIMIT 100\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "community_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "community_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "community_slug",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "author_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "title",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "likes",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "comment_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "is_pinned",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "is_locked",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f37c5356b3d80e0e9f3a0f5d32b1d509bdbb3bb1a64115391198b9d3d6066203"
+}

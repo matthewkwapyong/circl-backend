@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n           UPDATE users SET password_hash = $1\n           WHERE id = $2\n           ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4323dc7e170ccec70cadd2fd34c10ea2f3cd5ba6861adca45f80717f9a5663c0"
+}

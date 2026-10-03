@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO community.users (id, username) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET username = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe0fce2ed703b69d8cf1b39d36ddf2ec1f557c7a4808fd6512eb95874dc3cb90"
+}

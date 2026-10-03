@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE subscription.invoices\n        SET status = 'paid', paid_at = now()\n        WHERE paystack_reference = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9b4c702c1c6c767194ab2af3cc71f7f919c43f703e0b349b4a65b3f9e76f6c5"
+}

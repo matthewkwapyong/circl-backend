@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO user_identities (user_id, provider, provider_user_id, email, created_at)\n        VALUES ($1, $2, $3, $4, now())\n        ON CONFLICT (provider, provider_user_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cbc2c678625eb562c8eae91a3ce62c99e8d773b9fec3211c04a13ecb39cce9b0"
+}

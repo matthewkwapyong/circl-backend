@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, paystack_subscription_code, paystack_email_token\n                                       FROM subscription.subscriptions\n                                       WHERE user_id = $1 AND status = 'active'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "paystack_subscription_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "paystack_email_token",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "ac9c7f2f05ef08468447642dbb3e5d6bd2b200ab0e0f29f8385ebf6fd174a127"
+}

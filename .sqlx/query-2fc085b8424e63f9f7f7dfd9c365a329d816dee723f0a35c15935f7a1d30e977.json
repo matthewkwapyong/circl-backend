@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE subscription.invoices\n                 SET paystack_reference = $1\n                 WHERE subscription_id = $2\n                 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2fc085b8424e63f9f7f7dfd9c365a329d816dee723f0a35c15935f7a1d30e977"
+}

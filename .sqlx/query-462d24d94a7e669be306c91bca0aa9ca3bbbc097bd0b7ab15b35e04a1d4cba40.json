@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE inapp.notifications_v2\n        SET is_read = true\n        WHERE id = $1 AND recipient_id = $2\n        RETURNING id, recipient_id, actor_id, type as \"type!\", meta_data, is_read, created_at\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "actor_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "type!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "meta_data",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "is_read",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "462d24d94a7e669be306c91bca0aa9ca3bbbc097bd0b7ab15b35e04a1d4cba40"
+}

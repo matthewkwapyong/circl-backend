@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n\t\t\tINSERT INTO community.community_settings (community_id,allow_posts,allow_comments,require_approval)\n\t\t\tVALUES ($1,$2,$3,$4)\n\t\t\t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "38ef3397df67638582bb5c9c156f8680007ed294e54bf964c763d5654ce2ea2f"
+}

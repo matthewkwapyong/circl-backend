@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT * FROM wallet.withdrawals WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "wallet_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "amount",
+        "type_info": "Numeric"
+      },
+      {
+        "ordinal": 3,
+        "name": "currency",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "bank_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "account_number",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "account_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "paystack_transfer_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "paystack_recipient_code",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "failure_reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_at",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "4a764734821626bb83f34023f56ec8a3b1241d1d7eec1d10ee372162c429b8e3"
+}
