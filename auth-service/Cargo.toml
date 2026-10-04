@@ -35,6 +35,8 @@ sha2 = { workspace = true }
 hex = { workspace = true }
 lapin = { workspace = true }
 shared = { path = "../shared" }
+redis = { workspace = "true" }
+
 rustls = { workspace = true }
 
 image = { workspace = true }
