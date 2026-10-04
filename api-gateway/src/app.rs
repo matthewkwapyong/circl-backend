@@ -16,7 +16,7 @@ use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 pub fn build_app(state: Arc<AppState>) -> Router {
-    dbg!("\n\n\n{:?}",state.config.frontend_url);
+    dbg!("\n\n\n{:?}",&state.config.frontend_url);
     let cors = CorsLayer::new()
         .allow_origin(
             state
