@@ -24,7 +24,7 @@ pub async fn query_create_user(
     // Assign default 'user' role (role_id = 3)
     sqlx::query!(
         r#"INSERT INTO user_roles (user_id, role_id) VALUES ($1, 3) ON CONFLICT DO NOTHING"#,
-        rec.id
+        user.id
     )
     .execute(&mut *executor)
     .await?;
