@@ -8,7 +8,7 @@ pub async fn query_create_user(
 ) -> sqlx::Result<User> {
     let rec = sqlx::query!(
         r#"INSERT INTO users (id, firstname,lastname,username, email, password_hash, created_at,email_verified)
-               VALUES ($1, $2, $3, $4, $5, $6, $7,$8) RETURNING *"#,
+               VALUES ($1, $2, $3, $4, $5, $6, $7,$8) RETURNING status, updated_at"#,
         user.id,
         user.firstname,
         user.lastname,
@@ -30,18 +30,18 @@ pub async fn query_create_user(
     .await?;
 
     Ok(User {
-        id: rec.id,
-        firstname: rec.firstname,
-        lastname: rec.lastname,
-        email: rec.email,
-        username: rec.username,
-        password_hash: rec.password_hash,
-        has_profile_picture: false,
-        status: rec.status,
-        email_verified: rec.email_verified,
-        created_at: rec.created_at,
-        updated_at: rec.updated_at,
-    })
+    id: user.id,
+    firstname: user.firstname,
+    lastname: user.lastname,
+    email: user.email,
+    username: user.username,
+    password_hash: user.password_hash,
+    has_profile_picture: false,
+    status: rec.status,
+    email_verified: user.email_verified,
+    created_at: user.created_at,
+    updated_at: rec.updated_at,
+})
 }
 pub async fn create_email_verification_token(
     pool: &mut Transaction<'_, Postgres>,

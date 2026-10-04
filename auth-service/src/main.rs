@@ -42,7 +42,7 @@ async fn main() -> Result<(), axum::Error> {
     dotenv().ok();
     let _ = rustls::crypto::ring::default_provider().install_default();
 
-    
+
     let app_config = Config::from_env();
     telemetry::init_telemetry("auth-service", &app_config.otlp_endpoint);
 
