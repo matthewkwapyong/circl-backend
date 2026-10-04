@@ -427,7 +427,7 @@ pub async fn verify_refresh(
 
     let old = sqlx::query!(
         r#"
-        SELECT *
+        SELECT  id, revoked, expires_at, token_hash, device_fingerprint
         FROM refresh_tokens
         WHERE id = $1 AND user_id = $2
         "#,
