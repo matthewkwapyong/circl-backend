@@ -85,8 +85,14 @@ async fn main() -> Result<(), axum::Error> {
 
     let s3_client = aws_sdk_s3::Client::new(&aws_config);
 
+    let redis_client = redis::Client::open(app_config.redis_url.as_str()).expect("Failed to open redis client");
+    let redis_manager = redis::aio::ConnectionManager::new(redis_client)
+        .await
+        .expect("Failed to create redis connection manager");
+
     let app_state = Arc::new(AppState {
         db: pool,
+        redis: redis_manager,
         config: app_config,
         amqp: amqp_channel,
         s3: s3_client,

@@ -52,7 +52,7 @@ lettre = { version = "0.11", features = ["tokio1-native-tls"] }
 bigdecimal = { version = "0.4", features = ["serde"] }
 dashmap = "6.1.0"
 futures-util = "0.3.32"
-redis = { version = "1.0.4", features = ["tokio-comp","connection-manager","tls-rustls-comp"] }
+redis = { version = "1.7.1", features = ["tokio-comp","connection-manager","tokio-rustls-comp"] }
 opentelemetry = { version = "0.22", features = ["trace"] }
 opentelemetry_sdk = { version = "0.22", features = ["rt-tokio"] }
 opentelemetry-otlp = { version = "0.15", features = ["tonic"] }

@@ -238,7 +238,11 @@ pub async fn login<'a>(
     }
 }
 
-pub async fn oauth_login() -> impl IntoResponse {
+use redis::AsyncCommands;
+
+pub async fn oauth_login(
+    State(state): State<Arc<AppState>>,
+) -> Result<impl IntoResponse, AuthError> {
     let client = crate::oauth::google_oauth_client().unwrap();
 
     let (auth_url, csrf_state) = client
@@ -248,11 +252,14 @@ pub async fn oauth_login() -> impl IntoResponse {
         .add_scope(Scope::new("profile".into()))
         .url();
 
-    // ⚠️ TEMP: log state (next phase we store it properly)
-    // println!("OAuth state: {}", csrf_state.secret());
-    store_state(csrf_state.secret().to_string());
-    // println!("{}", auth_url.as_ref());
-    Redirect::to(auth_url.as_ref())
+    let mut redis_con = state.redis.clone();
+    let key = format!("oauth_state:{}", csrf_state.secret());
+    let _: () = redis_con.set_ex(key, "1", 600).await.map_err(|e| {
+        error!(error = %e, "Failed to store oauth state in redis");
+        AuthError::Internal
+    })?;
+
+    Ok(Redirect::to(auth_url.as_ref()))
 }
 
 #[derive(Deserialize)]
@@ -269,7 +276,10 @@ pub async fn oauth_callback(
     let mut transaction = state.db.begin().await.map_err(|_| AuthError::Internal)?;
     let device = fingerprint::extract_device_info(headers, state.config.trust_proxy);
 
-    if !consume_state(&query.state) {
+    let mut redis_con = state.redis.clone();
+    let key = format!("oauth_state:{}", query.state);
+    let deleted: usize = redis_con.del(key).await.unwrap_or(0);
+    if deleted == 0 {
         return Err(AuthError::OAuthStateInvalid);
     }
 
@@ -511,7 +521,7 @@ pub async fn verify_session(
 
     let claims = jwt::decode_access_jwt(token, &std::env::var("JWT_SECRET").unwrap())
         .map_err(map_jwt_error)?;
-    
+
     return match db::get_user_auth(&state.db, &claims.sub)
         .await
         .map_err(|e| {

@@ -1,7 +1,7 @@
 #[derive(Clone)]
 pub struct Config {
     pub database_url: String,
-    // pub redis_url: String,
+    pub redis_url: String,
     pub jwt_access_secret: String,
     pub jwt_refresh_secret: String,
     // pub jwt_access_expiry_secs: u64,
@@ -25,7 +25,7 @@ impl Config {
     pub fn from_env() -> Self {
         Self {
             database_url: std::env::var("DATABASE_URL").expect("DATABASE_URL missing"),
-            // redis_url: std::env::var("REDIS_URL").expect("REDIS_URL missing"),
+            redis_url: std::env::var("REDIS_URL").expect("REDIS_URL missing"),
             jwt_access_secret: std::env::var("JWT_SECRET").expect("JWT_ACCESS_SECRET missing"),
             jwt_refresh_secret: std::env::var("JWT_REFRESH_SECRET")
                 .expect("JWT_REFRESH_SECRET missing"),
