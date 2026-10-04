@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT u.*\n        FROM users u\n        JOIN user_identities ui ON ui.user_id = u.id\n        WHERE ui.provider = $1 AND ui.provider_user_id = $2\n        ",
+  "query": "\n        SELECT\n            u.id,\n            u.firstname,\n            u.lastname,\n            u.email,\n            u.password_hash,\n            u.username,\n            u.has_profile_picture,\n            u.status,\n            u.created_at,\n            u.email_verified,\n            u.updated_at\n        FROM users u\n        JOIN user_identities ui ON ui.user_id = u.id\n        WHERE ui.provider = $1 AND ui.provider_user_id = $2\n        ",
   "describe": {
     "columns": [
       {
@@ -20,23 +20,23 @@
       },
       {
         "ordinal": 3,
-        "name": "username",
-        "type_info": "Text"
-      },
-      {
-        "ordinal": 4,
         "name": "email",
         "type_info": "Text"
       },
       {
+        "ordinal": 4,
+        "name": "password_hash",
+        "type_info": "Text"
+      },
+      {
         "ordinal": 5,
-        "name": "email_verified",
-        "type_info": "Bool"
+        "name": "username",
+        "type_info": "Text"
       },
       {
         "ordinal": 6,
-        "name": "password_hash",
-        "type_info": "Text"
+        "name": "has_profile_picture",
+        "type_info": "Bool"
       },
       {
         "ordinal": 7,
@@ -50,13 +50,13 @@
       },
       {
         "ordinal": 9,
-        "name": "updated_at",
-        "type_info": "Timestamp"
+        "name": "email_verified",
+        "type_info": "Bool"
       },
       {
         "ordinal": 10,
-        "name": "has_profile_picture",
-        "type_info": "Bool"
+        "name": "updated_at",
+        "type_info": "Timestamp"
       }
     ],
     "parameters": {
@@ -69,9 +69,9 @@
       false,
       true,
       true,
+      false,
+      false,
       true,
-      false,
-      false,
       false,
       false,
       false,
@@ -79,5 +79,5 @@
       false
     ]
   },
-  "hash": "42261cd434f4390886e89407c832862bb772b906bc062ce5329747e4d43b5fde"
+  "hash": "24eb1e0eeeaee2d97fd6c8188de78a0d4869f3558cbcb49237bfb5cd1d3da716"
 }

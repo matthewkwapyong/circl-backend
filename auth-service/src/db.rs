@@ -254,7 +254,18 @@ pub async fn find_user_by_oauth(
     let record = sqlx::query_as!(
         User,
         r#"
-        SELECT u.*
+        SELECT
+            u.id,
+            u.firstname,
+            u.lastname,
+            u.email,
+            u.password_hash,
+            u.username,
+            u.has_profile_picture,
+            u.status,
+            u.created_at,
+            u.email_verified,
+            u.updated_at
         FROM users u
         JOIN user_identities ui ON ui.user_id = u.id
         WHERE ui.provider = $1 AND ui.provider_user_id = $2
