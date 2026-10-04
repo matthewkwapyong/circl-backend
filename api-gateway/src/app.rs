@@ -10,11 +10,13 @@ use axum::{
     Router, middleware as axum_middleware,
     routing::{any, get},
 };
+use reqwest::header::COOKIE;
 use std::sync::Arc;
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 pub fn build_app(state: Arc<AppState>) -> Router {
+    dbg!("\n\n\n{:?}",state.config.frontend_url);
     let cors = CorsLayer::new()
         .allow_origin(
             state
@@ -31,7 +33,7 @@ pub fn build_app(state: Arc<AppState>) -> Router {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers([AUTHORIZATION, CONTENT_TYPE, "x-request-id".parse().unwrap()])
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE,COOKIE, "x-request-id".parse().unwrap()])
         .allow_credentials(true);
 
     Router::new()
