@@ -23,6 +23,7 @@ use error::CommunityError;
 use sqlx::postgres::PgPoolOptions;
 use state::AppState;
 use std::sync::Arc;
+use rustls;
 
 use crate::app::app_router;
 use aws_sdk_s3 as s3;
@@ -32,6 +33,7 @@ async fn main() -> Result<(), axum::Error> {
     dotenv().ok();
     let app_config = config::Config::from_env();
     telemetry::init_telemetry("community-service", &app_config.otlp_endpoint);
+    let _ = rustls::crypto::ring::default_provider().install_default();
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
